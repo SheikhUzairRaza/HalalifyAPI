@@ -121,19 +121,35 @@ export const googleAuthService = async (idToken) => {
     throw new ApiError(401, `Invalid or expired Google/Firebase token: ${error.message}`);
   }
 
-  const { email, name, picture } = decodedToken;
+  const { email, email_verified, name, picture, firebase } = decodedToken;
+
+  if (firebase?.sign_in_provider !== 'google.com') {
+    throw new ApiError(401, 'Invalid authentication provider. Please sign in with Google.');
+  }
 
   if (!email) {
     throw new ApiError(400, 'Google account does not have an associated email address');
   }
 
-  let user = await User.findOne({ where: { email: email.toLowerCase().trim() } });
+  if (email_verified !== true) {
+    throw new ApiError(
+      403,
+      'Google account email address is not verified',
+      [],
+      'EMAIL_NOT_VERIFIED'
+    );
+  }
+
+  const normalizedEmail = email.toLowerCase().trim();
+  const avatarUrl = typeof picture === 'string' && picture.trim() ? picture.trim() : null;
+
+  let user = await User.findOne({ where: { email: normalizedEmail } });
 
   if (!user) {
     user = await User.create({
-      name: name || email.split('@')[0],
-      email: email.toLowerCase().trim(),
-      avatar_url: picture || null,
+      name: name || normalizedEmail.split('@')[0],
+      email: normalizedEmail,
+      avatar_url: avatarUrl,
       auth_provider: 'google',
       password_hash: null,
       onboarding_completed: false,
@@ -145,8 +161,8 @@ export const googleAuthService = async (idToken) => {
       user.is_email_verified = true;
       shouldSave = true;
     }
-    if (picture && !user.avatar_url) {
-      user.avatar_url = picture;
+    if (avatarUrl && !user.avatar_url) {
+      user.avatar_url = avatarUrl;
       shouldSave = true;
     }
     if (shouldSave) {

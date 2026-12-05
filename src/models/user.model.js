@@ -95,7 +95,7 @@ User.init(
       allowNull: true, // Nullable for Google OAuth users
     },
     avatar_url: {
-      type: DataTypes.STRING(500),
+      type: DataTypes.TEXT,
       allowNull: true,
     },
     auth_provider: {
