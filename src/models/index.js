@@ -5,6 +5,7 @@ import Stock from './stock.model.js';
 import MarketData from './marketData.model.js';
 import Feature from './feature.model.js';
 import ComplianceCheck from './complianceCheck.model.js';
+import SpyBar from './spyBar.model.js';
 
 // Setup associations
 User.hasMany(UserToken, { foreignKey: 'user_id', as: 'tokens' });
@@ -54,7 +55,17 @@ const db = {
   MarketData,
   Feature,
   ComplianceCheck,
+  SpyBar,
 };
 
-export { sequelize, User, UserToken, Stock, MarketData, Feature, ComplianceCheck };
+export {
+  sequelize,
+  User,
+  UserToken,
+  Stock,
+  MarketData,
+  Feature,
+  ComplianceCheck,
+  SpyBar,
+};
 export default db;

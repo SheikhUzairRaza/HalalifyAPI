@@ -41,6 +41,10 @@ MarketData.init(
       type: DataTypes.DECIMAL(12, 4),
       allowNull: false,
     },
+    adjusted_close: {
+      type: DataTypes.DECIMAL(12, 4),
+      allowNull: true,
+    },
     volume: {
       type: DataTypes.BIGINT,
       allowNull: true,
@@ -50,6 +54,10 @@ MarketData.init(
       type: DataTypes.DATE,
       allowNull: false,
       defaultValue: DataTypes.NOW,
+    },
+    verified_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
     },
   },
   {
