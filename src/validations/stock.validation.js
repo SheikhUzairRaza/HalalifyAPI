@@ -14,19 +14,23 @@ export const tickerSchema = z
 /**
  * Validation schema for adding a single stock
  */
-export const createStockSchema = z.object({
-  ticker: tickerSchema,
-});
+export const createStockSchema = z
+  .object({
+    ticker: tickerSchema,
+  })
+  .strict();
 
 /**
  * Validation schema for adding multiple stocks in bulk
  */
-export const bulkCreateStockSchema = z.object({
-  tickers: z
-    .array(tickerSchema, { required_error: 'Tickers array is required' })
-    .min(1, 'At least one ticker must be provided')
-    .max(100, 'Cannot add more than 100 tickers at once'),
-});
+export const bulkCreateStockSchema = z
+  .object({
+    tickers: z
+      .array(tickerSchema, { error: 'Tickers array is required' })
+      .min(1, 'At least one ticker must be provided')
+      .max(100, 'Cannot add more than 100 tickers at once'),
+  })
+  .strict();
 
 /**
  * Validation schema for route params containing a stock ticker (:ticker)
@@ -122,12 +126,14 @@ export const getFeaturesQuerySchema = z.object({
 /**
  * Validation schema for updating stock details
  */
-export const updateStockSchema = z.object({
-  name: z.string().trim().min(1, 'Name cannot be empty').max(255, 'Name cannot exceed 255 characters').optional(),
-  sector: z.string().trim().max(100, 'Sector cannot exceed 100 characters').nullable().optional(),
-  exchange: z.string().trim().max(50, 'Exchange cannot exceed 50 characters').nullable().optional(),
-  is_active: z.boolean().optional(),
-});
+export const updateStockSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Name cannot be empty').max(255, 'Name cannot exceed 255 characters').optional(),
+    sector: z.string().trim().max(100, 'Sector cannot exceed 100 characters').nullable().optional(),
+    exchange: z.string().trim().max(50, 'Exchange cannot exceed 50 characters').nullable().optional(),
+    is_active: z.boolean().optional(),
+  })
+  .strict();
 
 export default {
   tickerSchema,

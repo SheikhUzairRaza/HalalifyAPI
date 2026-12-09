@@ -20,6 +20,7 @@ import {
   googleAuthSchema,
   onboardingSchema,
   refreshTokenSchema,
+  logoutSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
   verifyEmailSchema,
@@ -253,7 +254,7 @@ router.post('/refresh-token', validate(refreshTokenSchema), refreshAccessToken);
  *             schema:
  *               $ref: '#/components/schemas/ApiError'
  */
-router.post('/logout', protect, logoutUser);
+router.post('/logout', protect, validate(logoutSchema), logoutUser);
 
 /**
  * @openapi
