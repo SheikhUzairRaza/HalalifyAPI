@@ -3,12 +3,15 @@ import {
   refreshStocksMarketData,
   refreshStocksFeatures,
   runCompliance,
+  syncVerifiedStocksMarketData,
 } from '../controllers/admin.controller.js';
-import { protect } from '../middlewares/auth.middleware.js';
+import { protect, requireAdmin } from '../middlewares/auth.middleware.js';
 import { validate } from '../middlewares/validate.middleware.js';
 import {
   refreshMarketDataSchema,
   refreshFundamentalsSchema,
+  syncVerifiedMarketDataSchema,
+  runComplianceSchema,
 } from '../validations/admin.validation.js';
 
 const router = Router();
@@ -21,6 +24,8 @@ const router = Router();
  *     description: Fetches latest bars from Alpaca for all active stocks and upserts them into the market_data table.
  *     tags:
  *       - Admin
+ *     security:
+ *       - bearerAuth: []
  *     requestBody:
  *       required: false
  *       content:
@@ -57,8 +62,12 @@ const router = Router();
  *                           example: 5
  *       400:
  *         description: Validation error
+ *       401:
+ *         description: Unauthorized - missing or invalid access token
+ *       403:
+ *         description: Forbidden - admin role required
  */
-router.post('/stocks/refresh', validate(refreshMarketDataSchema), refreshStocksMarketData);
+router.post('/stocks/refresh', protect, requireAdmin, validate(refreshMarketDataSchema), refreshStocksMarketData);
 
 /**
  * @openapi
@@ -68,6 +77,8 @@ router.post('/stocks/refresh', validate(refreshMarketDataSchema), refreshStocksM
  *     description: Iterates through active stocks, calls Finnhub metric endpoint for each ticker, captures the metric property, and upserts them into the features table.
  *     tags:
  *       - Admin
+ *     security:
+ *       - bearerAuth: []
  *     requestBody:
  *       required: false
  *       content:
@@ -108,8 +119,12 @@ router.post('/stocks/refresh', validate(refreshMarketDataSchema), refreshStocksM
  *                             type: object
  *       400:
  *         description: Validation error
+ *       401:
+ *         description: Unauthorized - missing or invalid access token
+ *       403:
+ *         description: Forbidden - admin role required
  */
-router.post('/features/refresh', validate(refreshFundamentalsSchema), refreshStocksFeatures);
+router.post('/features/refresh', protect, requireAdmin, validate(refreshFundamentalsSchema), refreshStocksFeatures);
 
 /**
  * @openapi
@@ -147,7 +162,60 @@ router.post('/features/refresh', validate(refreshFundamentalsSchema), refreshSto
  *                           example: 0
  *       401:
  *         description: Unauthorized - missing or invalid access token
+ *       403:
+ *         description: Forbidden - admin role required
  */
-router.post('/compliance/run', protect, runCompliance);
+router.post('/compliance/run', protect, requireAdmin, validate(runComplianceSchema), runCompliance);
+
+/**
+ * @openapi
+ * /api/v1/admin/market-data/sync-verified:
+ *   post:
+ *     summary: Sync verified after-close SIP daily bars for AI prediction universe + SPY
+ *     description: Queries Alpaca clock/calendar for completed NYSE sessions, fetches feed=sip & adjustment=all 1Day bars for all approved universe tickers and SPY, verifies completeness, and upserts adjusted_close + verified_at into market_data and spy_bars.
+ *     tags:
+ *       - Admin
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: false
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               sessions:
+ *                 type: integer
+ *                 minimum: 62
+ *                 maximum: 260
+ *                 default: 65
+ *                 description: Number of latest completed XNYS trading sessions to sync
+ *               force:
+ *                 type: boolean
+ *                 default: false
+ *                 description: Re-fetch from Alpaca even if all target sessions are already verified
+ *     responses:
+ *       200:
+ *         description: Verified market data sync completed
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ApiResponse'
+ *       400:
+ *         description: Missing universe tickers in stocks table or validation error
+ *       401:
+ *         description: Unauthorized - missing or invalid access token
+ *       403:
+ *         description: Forbidden - admin role required
+ *       502:
+ *         description: Alpaca API communication error
+ */
+router.post(
+  '/market-data/sync-verified',
+  protect,
+  requireAdmin,
+  validate(syncVerifiedMarketDataSchema),
+  syncVerifiedStocksMarketData
+);
 
 export default router;

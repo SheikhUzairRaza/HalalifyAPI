@@ -1,5 +1,8 @@
 import { asyncHandler, ApiResponse } from '../utils/index.js';
-import { refreshMarketData } from '../services/marketData.service.js';
+import {
+  refreshMarketData,
+  syncVerifiedMarketData,
+} from '../services/marketData.service.js';
 import { refreshFundamentals } from '../services/fundamentals.service.js';
 import { runComplianceCheck } from '../services/compliance.service.js';
 
@@ -63,8 +66,25 @@ export const runCompliance = asyncHandler(async (req, res) => {
   ).send(res);
 });
 
+/**
+ * @desc    Sync verified after-close SIP (adjustment=all) bars for the prediction universe + SPY
+ * @route   POST /api/v1/admin/market-data/sync-verified
+ * @access  Private (Authenticated)
+ */
+export const syncVerifiedStocksMarketData = asyncHandler(async (req, res) => {
+  const { sessions, force } = req.body || {};
+  const result = await syncVerifiedMarketData({ sessions, force });
+
+  const message = result.skipped
+    ? `Verified market data is already up to date through ${result.latestCompletedSession}`
+    : `Synced ${result.verifiedSessions} verified session(s) through ${result.latestCompletedSession} (${result.stockBarsUpserted} stock bars, ${result.spyBarsUpserted} SPY bars)`;
+
+  return new ApiResponse(200, result, message).send(res);
+});
+
 export default {
   refreshStocksMarketData,
   refreshStocksFeatures,
   runCompliance,
+  syncVerifiedStocksMarketData,
 };
