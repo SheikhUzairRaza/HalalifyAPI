@@ -2,30 +2,12 @@ import 'dotenv/config';
 import { sequelize } from '../src/config/db.js';
 import { Stock } from '../src/models/index.js';
 import { addStockService } from '../src/services/stock.service.js';
+import { PREDICTION_UNIVERSE } from '../src/config/predictionUniverse.js';
 
 /**
- * Curated list of ~35 stocks across Halal-compliant and non-compliant / high-debt categories
+ * Approved 50-stock prediction universe (kept in sync with src/config/predictionUniverse.js)
  */
-export const SEED_TICKERS = [
-  // Tech
-  'AAPL', 'MSFT', 'GOOGL', 'NVDA', 'ADBE', 'AMD',
-  // Healthcare
-  'JNJ', 'PFE', 'MRK',
-  // Consumer
-  'PG', 'KO', 'PEP', 'WMT', 'COST', 'NKE',
-  // Energy / Industrial
-  'XOM', 'CVX', 'CAT',
-  // Banks
-  'JPM', 'BAC', 'GS', 'WFC',
-  // Alcohol / Tobacco
-  'BUD', 'STZ', 'MO', 'PM',
-  // Gambling
-  'MGM', 'LVS', 'DKNG',
-  // Defense
-  'LMT', 'RTX',
-  // High debt
-  'T', 'VZ', 'CCL',
-];
+export const SEED_TICKERS = [...PREDICTION_UNIVERSE.tickers];
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
