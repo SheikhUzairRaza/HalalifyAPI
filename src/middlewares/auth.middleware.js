@@ -44,4 +44,20 @@ export const protect = asyncHandler(async (req, res, next) => {
   }
 });
 
+/**
+ * Authorization Middleware
+ * Ensures the authenticated user has the 'admin' role (must be used after `protect`)
+ */
+export const requireAdmin = (req, res, next) => {
+  if (!req.user) {
+    throw new ApiError(401, 'Unauthorized: Authentication required');
+  }
+
+  if (req.user.role !== 'admin') {
+    throw new ApiError(403, 'Forbidden: Admin access required');
+  }
+
+  next();
+};
+
 export default protect;

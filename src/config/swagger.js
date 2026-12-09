@@ -67,6 +67,11 @@ const swaggerDefinition = {
             enum: ['local', 'google'],
             example: 'google',
           },
+          role: {
+            type: 'string',
+            enum: ['user', 'admin'],
+            example: 'user',
+          },
           risk_preference: {
             type: 'string',
             enum: ['low', 'medium', 'high'],

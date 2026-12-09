@@ -27,6 +27,7 @@ export class User extends Model {
         id: this.id,
         email: this.email,
         name: this.name,
+        role: this.role,
       },
       env.jwt.accessSecret,
       {
@@ -102,6 +103,11 @@ User.init(
       type: DataTypes.ENUM('local', 'google'),
       allowNull: false,
       defaultValue: 'local',
+    },
+    role: {
+      type: DataTypes.ENUM('user', 'admin'),
+      allowNull: false,
+      defaultValue: 'user',
     },
     // Onboarding Q1: risk comfort (low / medium / high)
     risk_preference: {
