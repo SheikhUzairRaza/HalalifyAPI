@@ -4,6 +4,7 @@ import authRoutes from './auth.routes.js';
 import stockRoutes from './stock.routes.js';
 import adminRoutes from './admin.routes.js';
 import complianceRoutes from './compliance.routes.js';
+import predictionRoutes from './prediction.routes.js';
 
 const router = Router();
 
@@ -42,5 +43,6 @@ router.use('/auth', authRoutes);
 router.use('/stocks', stockRoutes);
 router.use('/admin', adminRoutes);
 router.use('/compliance', complianceRoutes);
+router.use('/predictions', predictionRoutes);
 
 export default router;

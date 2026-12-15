@@ -295,6 +295,38 @@ const swaggerDefinition = {
           },
         },
       },
+      PredictionItem: {
+        type: 'object',
+        properties: {
+          stock_id: { type: 'string', format: 'uuid', example: 'e0b15858-4e4a-4f6a-805e-0ab5e6743a15' },
+          ticker: { type: 'string', example: 'AAPL' },
+          name: { type: 'string', example: 'Apple Inc.' },
+          sector: { type: 'string', nullable: true, example: 'Technology' },
+          return_class: { type: 'string', enum: ['Lower', 'Middle', 'Higher'], example: 'Middle' },
+          return_rank: { type: 'integer', minimum: 1, example: 12 },
+          risk_class: { type: 'string', enum: ['Low', 'Medium', 'High'], example: 'Low' },
+        },
+      },
+      LatestPredictionsData: {
+        type: 'object',
+        properties: {
+          as_of_session: { type: 'string', format: 'date', example: '2026-12-04' },
+          data_cutoff: { type: 'string', example: 'after_close' },
+          horizon_trading_sessions: { type: 'integer', example: 20 },
+          validation_label: { type: 'string', example: 'Experimental model' },
+          models: {
+            type: 'object',
+            properties: {
+              return: { type: 'string', example: 'return-predictor-v1' },
+              risk: { type: 'string', example: 'risk-predictor-v1' },
+            },
+          },
+          predictions: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/PredictionItem' },
+          },
+        },
+      },
     },
   },
 };
