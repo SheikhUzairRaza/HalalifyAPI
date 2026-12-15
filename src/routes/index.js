@@ -3,6 +3,7 @@ import { asyncHandler, ApiResponse } from '../utils/index.js';
 import authRoutes from './auth.routes.js';
 import stockRoutes from './stock.routes.js';
 import adminRoutes from './admin.routes.js';
+import portfolioRoutes from './portfolio.routes.js';
 
 const router = Router();
 
@@ -40,5 +41,6 @@ router.get(
 router.use('/auth', authRoutes);
 router.use('/stocks', stockRoutes);
 router.use('/admin', adminRoutes);
+router.use('/portfolio', portfolioRoutes);
 
 export default router;
