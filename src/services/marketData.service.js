@@ -125,6 +125,7 @@ export const getCompletedTradingSessions = async (sessionCount = DEFAULT_SYNC_SE
       sessions,
       latestCompletedSession: sessions[sessions.length - 1],
       marketOpen: Boolean(clock.is_open),
+      clockTimestamp: clock.timestamp || new Date().toISOString(),
     };
   } catch (err) {
     if (err instanceof ApiError) throw err;
@@ -184,11 +185,20 @@ export const syncVerifiedMarketData = async ({
     sessions: targetSessions,
     latestCompletedSession,
     marketOpen,
+    clockTimestamp,
   } = await getCompletedTradingSessions(sessionsToSync);
 
   const targetSessionSet = new Set(targetSessions);
   const startDate = targetSessions[0];
   const endDate = latestCompletedSession;
+
+  // Cap `end` at least 20m before Alpaca's current clock so free-tier SIP never rejects
+  // a date-only `end` string as "recent SIP data" when queried the same evening after close.
+  const clockMs = Date.parse(clockTimestamp);
+  const safeSipCutoffMs =
+    (Number.isFinite(clockMs) ? clockMs : Date.now()) - AFTER_CLOSE_BUFFER_MINUTES * 60 * 1000;
+  const endOfSessionUtcMs = Date.parse(`${endDate}T23:59:59Z`);
+  const safeEndParam = new Date(Math.min(endOfSessionUtcMs, safeSipCutoffMs)).toISOString();
 
   // 3. Skip cleanly if all target sessions are already verified (e.g. weekends or repeat runs)
   if (!force) {
@@ -245,8 +255,8 @@ export const syncVerifiedMarketData = async ({
         timeframe: '1Day',
         adjustment: 'all',
         feed: 'sip',
-        start: startDate,
-        end: endDate,
+        start: `${startDate}T00:00:00Z`,
+        end: safeEndParam,
         limit: 10000,
       };
       if (nextPageToken) {
