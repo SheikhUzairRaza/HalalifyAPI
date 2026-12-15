@@ -117,6 +117,12 @@ describe('AI Market Prediction Integration (market-prediction-v1)', () => {
     assert.equal(payload.provenance.adjustment, 'all');
     assert.equal(payload.provenance.price_basis, 'all_adjusted_close');
     assert.equal(payload.provenance.available_at, fixture.verifiedAt);
+    for (let i = 1; i < payload.bars.length; i += 1) {
+      assert.ok(
+        payload.bars[i].session_date >= payload.bars[i - 1].session_date,
+        'bars must be sorted chronologically by session_date'
+      );
+    }
   });
 
   it('allows null first SPY return when prior SPY bar is unavailable', () => {
@@ -222,12 +228,42 @@ describe('AI Market Prediction Integration (market-prediction-v1)', () => {
           httpClient: {
             post: async () => {
               const e = new Error('Model Unavailable');
-              e.response = { status: 503, data: { code: 'MODEL_UNAVAILABLE', detail: 'Model hash mismatch' } };
+              e.response = {
+                status: 503,
+                headers: { 'x-ai-error-code': 'MODEL_UNAVAILABLE' },
+                data: {
+                  contract_version: 'market-prediction-v1',
+                  request_id: 'req-1',
+                  error: { code: 'MODEL_UNAVAILABLE', message: 'Prediction models are unavailable' },
+                },
+              };
               throw e;
             },
           },
         }),
       (err) => err.statusCode === 503 && err.code === 'MODEL_UNAVAILABLE'
+    );
+
+    await assert.rejects(
+      () =>
+        requestMarketPredictions(payload, {
+          httpClient: {
+            post: async () => {
+              const e = new Error('Input Unavailable');
+              e.response = {
+                status: 503,
+                headers: { 'x-ai-error-code': 'INPUT_UNAVAILABLE' },
+                data: {
+                  contract_version: 'market-prediction-v1',
+                  request_id: 'req-2',
+                  error: { code: 'INPUT_UNAVAILABLE', message: 'Verified serving-data basis is unavailable' },
+                },
+              };
+              throw e;
+            },
+          },
+        }),
+      (err) => err.statusCode === 503 && err.code === 'PREDICTION_INPUT_UNAVAILABLE'
     );
   });
 
@@ -248,14 +284,14 @@ describe('AI Market Prediction Integration (market-prediction-v1)', () => {
         httpClient: {
           post: async (url, body, cfg) => {
             assert.equal(url, 'http://127.0.0.1:8000/internal/v1/market-predictions');
-            capturedAuthHeader = cfg.headers['x-internal-api-key'];
+            capturedAuthHeader = cfg.headers.Authorization;
             return { data: aiRes };
           },
         },
       },
     });
 
-    assert.equal(capturedAuthHeader, 'internal-secret');
+    assert.equal(capturedAuthHeader, 'Bearer internal-secret');
     assert.equal(publicData.as_of_session, payload.as_of_session);
     assert.equal(publicData.validation_label, 'Experimental model');
     assert.equal(publicData.models.return, 'return-predictor-v1');

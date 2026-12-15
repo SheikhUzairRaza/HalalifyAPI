@@ -135,10 +135,11 @@ export const assembleMarketPredictionPayload = ({
     );
   }
 
-  // Deterministic ordering by ticker then session_date
+  // Chronological ordering by session_date ascending, then ticker ascending
+  // (required by HalalifyAI phase9_panel_validation)
   bars.sort((a, b) => {
-    if (a.ticker !== b.ticker) return a.ticker.localeCompare(b.ticker);
-    return a.session_date.localeCompare(b.session_date);
+    if (a.session_date !== b.session_date) return a.session_date.localeCompare(b.session_date);
+    return a.ticker.localeCompare(b.ticker);
   });
 
   // 2. Build SPY benchmark returns: spy_return[t] = adjusted_close[t] / adjusted_close[t - 1] - 1
@@ -611,7 +612,7 @@ export const requestMarketPredictions = async (requestPayload, options = {}) => 
   const baseUrl = (options.baseUrl || env.ai.baseUrl || '').replace(/\/+$/, '');
   const timeoutMs = options.timeoutMs || env.ai.timeoutMs || 15000;
   const apiKey = options.apiKey !== undefined ? options.apiKey : env.ai.apiKey;
-  const apiKeyHeader = (options.apiKeyHeader || env.ai.apiKeyHeader || 'x-internal-api-key').trim();
+  const apiKeyHeader = (options.apiKeyHeader || env.ai.apiKeyHeader || 'Authorization').trim();
 
   if (!baseUrl) {
     throw new ApiError(
@@ -665,13 +666,18 @@ export const requestMarketPredictions = async (requestPayload, options = {}) => 
 
     const status = err.response?.status;
     const errBody = err.response?.data;
-    const remoteCode = String(errBody?.code || errBody?.error_code || '').toUpperCase();
+    const headerCode = err.response?.headers?.['x-ai-error-code'];
+    const remoteCode = String(
+      headerCode || errBody?.error?.code || errBody?.code || errBody?.error_code || ''
+    ).toUpperCase();
     const remoteDetail =
-      typeof errBody?.detail === 'string'
-        ? errBody.detail
-        : typeof errBody?.message === 'string'
-          ? errBody.message
-          : '';
+      typeof errBody?.error?.message === 'string'
+        ? errBody.error.message
+        : typeof errBody?.detail === 'string'
+          ? errBody.detail
+          : typeof errBody?.message === 'string'
+            ? errBody.message
+            : '';
 
     let mappedError;
 
@@ -685,16 +691,23 @@ export const requestMarketPredictions = async (requestPayload, options = {}) => 
         [],
         'AI_CONTRACT_MISMATCH'
       );
-    } else if (status === 422) {
+    } else if (status === 422 || remoteCode === 'PREDICTION_INPUT_INVALID') {
       mappedError = new ApiError(
         422,
         remoteDetail || 'AI service rejected the market prediction input payload.',
         [],
         'PREDICTION_INPUT_INVALID'
       );
+    } else if (remoteCode === 'INPUT_UNAVAILABLE') {
+      mappedError = new ApiError(
+        503,
+        remoteDetail || 'Verified serving-data basis is currently unavailable.',
+        [],
+        'PREDICTION_INPUT_UNAVAILABLE'
+      );
     } else if (
-      status === 503 &&
-      (remoteCode.includes('MODEL') || remoteDetail.toLowerCase().includes('model'))
+      remoteCode === 'MODEL_UNAVAILABLE' ||
+      (status === 503 && (remoteCode.includes('MODEL') || remoteDetail.toLowerCase().includes('model')))
     ) {
       mappedError = new ApiError(
         503,
@@ -712,7 +725,7 @@ export const requestMarketPredictions = async (requestPayload, options = {}) => 
     }
 
     console.error(
-      `[AI PREDICTION] failed code=${mappedError.code} upstream_status=${status || 'network'} contract=${requestPayload.contract_version} as_of=${requestPayload.as_of_session} universe=${requestPayload.universe?.version} peers=${requestPayload.universe?.tickers?.length || 0} latency_ms=${latencyMs}`
+      `[AI PREDICTION] failed code=${mappedError.code} upstream_status=${status || 'network'} upstream_code=${remoteCode || 'none'} contract=${requestPayload.contract_version} as_of=${requestPayload.as_of_session} universe=${requestPayload.universe?.version} peers=${requestPayload.universe?.tickers?.length || 0} latency_ms=${latencyMs}`
     );
 
     throw mappedError;
