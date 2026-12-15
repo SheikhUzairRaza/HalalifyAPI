@@ -38,6 +38,10 @@ const envSchema = z.object({
   SMTP_USER: z.string().default(''),
   SMTP_PASS: z.string().default(''),
   SMTP_FROM: z.string().default('Halalfy Support <no-reply@halalfy.com>'),
+  AI_SERVICE_URL: z.string().default('http://127.0.0.1:8000'),
+  AI_SERVICE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(15000),
+  AI_SERVICE_API_KEY: z.string().default(''),
+  AI_SERVICE_API_KEY_HEADER: z.string().default('x-internal-api-key'),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -109,6 +113,15 @@ export const env = {
     user: safeEnv.SMTP_USER || process.env.SMTP_USER || '',
     pass: safeEnv.SMTP_PASS || process.env.SMTP_PASS || '',
     from: safeEnv.SMTP_FROM || process.env.SMTP_FROM || 'Halalfy Support <no-reply@halalfy.com>',
+  },
+
+  // HalalifyAI Internal Service Configuration
+  ai: {
+    baseUrl: (safeEnv.AI_SERVICE_URL || process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, ''),
+    timeoutMs: Number(safeEnv.AI_SERVICE_TIMEOUT_MS) || Number(process.env.AI_SERVICE_TIMEOUT_MS) || 15000,
+    apiKey: safeEnv.AI_SERVICE_API_KEY || process.env.AI_SERVICE_API_KEY || '',
+    apiKeyHeader:
+      safeEnv.AI_SERVICE_API_KEY_HEADER || process.env.AI_SERVICE_API_KEY_HEADER || 'x-internal-api-key',
   },
 };
 

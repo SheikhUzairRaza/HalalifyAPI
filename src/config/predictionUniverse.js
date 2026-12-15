@@ -1,11 +1,9 @@
 /**
  * Frozen Prediction Universe Configuration
  *
- * Keeps the approved 45-50 ticker peer group versioned independently from `stocks.is_active`,
- * matching the HalalifyAI `market-prediction-v1` contract.
- *
- * TODO: Replace the `tickers` array below with the exact 45-50 frozen symbols from the AI team
- * once `research-universe-v1` is handed over.
+ * Keeps the approved 50-ticker peer group versioned independently from `stocks.is_active`,
+ * matching `reference_universe` in `dataset_metadata.json` and the HalalifyAI
+ * `market-prediction-v1` contract.
  */
 
 export const PREDICTION_UNIVERSE_MIN_TICKERS = 45;
@@ -17,25 +15,11 @@ export const PREDICTION_UNIVERSE = {
   version: 'research-universe-v1',
   effectiveFrom: '2026-01-01',
   tickers: [
-    // Tech (16)
-    'AAPL', 'MSFT', 'GOOGL', 'NVDA', 'ADBE', 'AMD',
-    'AMZN', 'META', 'TSLA', 'AVGO', 'ORCL', 'CRM', 'CSCO', 'INTC', 'QCOM', 'TXN',
-    // Healthcare (6)
-    'JNJ', 'PFE', 'MRK', 'UNH', 'LLY', 'ABBV',
-    // Consumer (9)
-    'PG', 'KO', 'PEP', 'WMT', 'COST', 'NKE', 'HD', 'MCD', 'DIS',
-    // Energy / Industrial (3)
-    'XOM', 'CVX', 'CAT',
-    // Financials (4)
-    'JPM', 'BAC', 'GS', 'WFC',
-    // Alcohol / Tobacco (4)
-    'BUD', 'STZ', 'MO', 'PM',
-    // Gambling (3)
-    'MGM', 'LVS', 'DKNG',
-    // Defense (2)
-    'LMT', 'RTX',
-    // Telecom / Travel (3)
-    'T', 'VZ', 'CCL',
+    'AAPL', 'MSFT', 'NVDA', 'AMD', 'AVGO', 'ORCL', 'ADBE', 'CRM', 'CSCO', 'INTC',
+    'GOOGL', 'META', 'NFLX', 'AMZN', 'TSLA', 'HD', 'LOW', 'NKE', 'SBUX', 'MCD',
+    'COST', 'WMT', 'JNJ', 'LLY', 'ABBV', 'MRK', 'TMO', 'ABT', 'DHR', 'CAT',
+    'DE', 'HON', 'UPS', 'UNP', 'GE', 'XOM', 'CVX', 'COP', 'SLB', 'JPM',
+    'BAC', 'GS', 'MS', 'V', 'MA', 'PG', 'KO', 'PEP', 'LIN', 'NEE',
   ],
 };
 
