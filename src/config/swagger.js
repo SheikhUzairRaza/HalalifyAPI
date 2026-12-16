@@ -1,4 +1,9 @@
+import path from 'path';
+import { fileURLToPath } from 'url';
 import swaggerJSDoc from 'swagger-jsdoc';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const swaggerDefinition = {
   openapi: '3.0.0',
@@ -12,6 +17,10 @@ const swaggerDefinition = {
     },
   },
   servers: [
+    {
+      url: '/',
+      description: 'Current Server',
+    },
     {
       url: `http://localhost:${process.env.PORT || 5000}`,
       description: 'Local Development Server',
@@ -331,9 +340,12 @@ const swaggerDefinition = {
   },
 };
 
+const routesGlob = path.join(__dirname, '../routes/*.js').replace(/\\/g, '/');
+const nestedRoutesGlob = path.join(__dirname, '../routes/**/*.js').replace(/\\/g, '/');
+
 const options = {
   swaggerDefinition,
-  apis: ['./src/routes/*.js', './src/routes/**/*.js'],
+  apis: [routesGlob, nestedRoutesGlob],
 };
 
 export const swaggerSpec = swaggerJSDoc(options);
