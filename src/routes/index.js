@@ -4,6 +4,7 @@ import authRoutes from './auth.routes.js';
 import stockRoutes from './stock.routes.js';
 import adminRoutes from './admin.routes.js';
 import portfolioRoutes from './portfolio.routes.js';
+import { readAiReport } from '../services/ai-report.service.js';
 
 const router = Router();
 
@@ -42,5 +43,12 @@ router.use('/auth', authRoutes);
 router.use('/stocks', stockRoutes);
 router.use('/admin', adminRoutes);
 router.use('/portfolio', portfolioRoutes);
+
+router.get('/screening', asyncHandler(async (req, res) => {
+  const data = await readAiReport('/fyp/screening', {
+    unavailable: 'The published Shariah screening is temporarily unavailable',
+  });
+  return new ApiResponse(200, data, 'Published Shariah screening loaded').send(res);
+}));
 
 export default router;
