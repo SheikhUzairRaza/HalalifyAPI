@@ -1,10 +1,11 @@
 import { Router } from 'express';
-import { asyncHandler, ApiResponse } from '../utils/index.js';
+import { asyncHandler, ApiError, ApiResponse } from '../utils/index.js';
 import authRoutes from './auth.routes.js';
 import stockRoutes from './stock.routes.js';
 import adminRoutes from './admin.routes.js';
 import portfolioRoutes from './portfolio.routes.js';
 import { readAiReport } from '../services/ai-report.service.js';
+import { protect } from '../middlewares/auth.middleware.js';
 
 const router = Router();
 
@@ -49,6 +50,18 @@ router.get('/screening', asyncHandler(async (req, res) => {
     unavailable: 'The published Shariah screening is temporarily unavailable',
   });
   return new ApiResponse(200, data, 'Published Shariah screening loaded').send(res);
+}));
+
+router.get('/screening/akinda/:ticker', protect, asyncHandler(async (req, res) => {
+  const ticker = req.params.ticker.toUpperCase();
+  if (!/^[A-Z]{1,5}$/.test(ticker)) {
+    throw new ApiError(400, 'Enter a valid stock ticker');
+  }
+  const data = await readAiReport('/fyp/screening/akinda/' + ticker, {
+    unavailable: 'Akinda screening is temporarily unavailable',
+    notFound: 'Stock is outside the screening universe',
+  });
+  return new ApiResponse(200, data, 'Akinda screening loaded').send(res);
 }));
 
 export default router;
