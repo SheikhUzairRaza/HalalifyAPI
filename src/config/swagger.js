@@ -346,6 +346,32 @@ const swaggerDefinition = {
           },
         },
       },
+      WatchlistItem: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid', example: '9e2a4180-61b5-4c9a-9f0d-2b1e3f4a5c6d' },
+          stock_id: { type: 'string', format: 'uuid', example: 'f47ac10b-58cc-4372-a567-0e02b2c3d479' },
+          added_at: { type: 'string', format: 'date-time' },
+          stock: {
+            $ref: '#/components/schemas/Stock',
+            nullable: true,
+          },
+        },
+      },
+      WatchlistData: {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/WatchlistItem' },
+          },
+          stock_ids: {
+            type: 'array',
+            items: { type: 'string', format: 'uuid' },
+          },
+          count: { type: 'integer', example: 3 },
+        },
+      },
     },
   },
 };

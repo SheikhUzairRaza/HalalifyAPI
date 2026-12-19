@@ -6,6 +6,7 @@ import MarketData from './marketData.model.js';
 import Feature from './feature.model.js';
 import ComplianceCheck from './complianceCheck.model.js';
 import SpyBar from './spyBar.model.js';
+import Watchlist from './watchlist.model.js';
 
 // Setup associations
 User.hasMany(UserToken, { foreignKey: 'user_id', as: 'tokens' });
@@ -47,6 +48,29 @@ ComplianceCheck.belongsTo(Stock, {
   as: 'stock',
 });
 
+// User <-> Watchlist <-> Stock Associations
+User.hasMany(Watchlist, {
+  foreignKey: 'user_id',
+  as: 'watchlistItems',
+  onDelete: 'CASCADE',
+  onUpdate: 'CASCADE',
+});
+Watchlist.belongsTo(User, {
+  foreignKey: 'user_id',
+  as: 'user',
+});
+
+Stock.hasMany(Watchlist, {
+  foreignKey: 'stock_id',
+  as: 'watchlistEntries',
+  onDelete: 'CASCADE',
+  onUpdate: 'CASCADE',
+});
+Watchlist.belongsTo(Stock, {
+  foreignKey: 'stock_id',
+  as: 'stock',
+});
+
 const db = {
   sequelize,
   User,
@@ -56,6 +80,7 @@ const db = {
   Feature,
   ComplianceCheck,
   SpyBar,
+  Watchlist,
 };
 
 export {
@@ -67,5 +92,6 @@ export {
   Feature,
   ComplianceCheck,
   SpyBar,
+  Watchlist,
 };
 export default db;
