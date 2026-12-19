@@ -110,6 +110,11 @@ const swaggerDefinition = {
           name: { type: 'string', example: 'Apple Inc. Common Stock' },
           sector: { type: 'string', nullable: true, example: 'Technology' },
           exchange: { type: 'string', nullable: true, example: 'NASDAQ' },
+          logo_url: {
+            type: 'string',
+            nullable: true,
+            example: 'https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AAPL.png',
+          },
           is_active: { type: 'boolean', example: true },
           latest_price: {
             type: 'object',
@@ -131,6 +136,11 @@ const swaggerDefinition = {
           name: { type: 'string', example: 'Apple Inc. Common Stock' },
           sector: { type: 'string', nullable: true, example: 'Technology' },
           exchange: { type: 'string', nullable: true, example: 'NASDAQ' },
+          logo_url: {
+            type: 'string',
+            nullable: true,
+            example: 'https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AAPL.png',
+          },
           is_active: { type: 'boolean', example: true },
           latest_price: {
             type: 'object',

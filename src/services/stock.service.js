@@ -19,19 +19,23 @@ export const addStockService = async (ticker) => {
     throw new ApiError(400, `Could not retrieve valid name for stock symbol: ${normalizedTicker}`);
   }
 
-  // 2. Fetch sector from Finnhub API (GET https://finnhub.io/api/v1/stock/profile2?symbol={ticker})
+  // 2. Fetch sector & logo from Finnhub API (GET https://finnhub.io/api/v1/stock/profile2?symbol={ticker})
   const finnhubProfile = await getFinnhubSector(normalizedTicker);
   const sector = finnhubProfile.sector || null;
+  const logoUrl = finnhubProfile.logoUrl || null;
 
   // 3. Check if stock already exists in database
   let stock = await Stock.findOne({ where: { ticker: normalizedTicker } });
 
   if (stock) {
-    // Update existing stock with latest Alpaca name/exchange and Finnhub sector
+    // Update existing stock with latest Alpaca name/exchange and Finnhub sector/logo
     stock.name = alpacaAsset.name || stock.name;
     stock.exchange = alpacaAsset.exchange || stock.exchange;
     if (sector) {
       stock.sector = sector;
+    }
+    if (logoUrl) {
+      stock.logo_url = logoUrl;
     }
     await stock.save();
 
@@ -44,6 +48,7 @@ export const addStockService = async (ticker) => {
     name: alpacaAsset.name,
     sector,
     exchange: alpacaAsset.exchange || null,
+    logo_url: logoUrl,
     is_active: true,
   });
 
@@ -98,7 +103,7 @@ export const getStocksService = async ({
     limit: limitNum,
     offset,
     order: [['ticker', 'ASC']],
-    attributes: ['id', 'ticker', 'name', 'sector', 'exchange', 'is_active', 'created_at'],
+    attributes: ['id', 'ticker', 'name', 'sector', 'exchange', 'logo_url', 'is_active', 'created_at'],
   });
 
   // Attach latest price and compliance { is_compliant, reason } for each stock
@@ -122,6 +127,7 @@ export const getStocksService = async ({
         name: stock.name,
         sector: stock.sector,
         exchange: stock.exchange,
+        logo_url: stock.logo_url ?? null,
         is_active: stock.is_active,
         created_at: stock.created_at,
         latest_price: latestPriceRow
@@ -161,7 +167,7 @@ export const getStocksService = async ({
  */
 export const getStockByIdService = async (id, mode = 'standard') => {
   const stock = await Stock.findByPk(id, {
-    attributes: ['id', 'ticker', 'name', 'sector', 'exchange', 'is_active', 'created_at'],
+    attributes: ['id', 'ticker', 'name', 'sector', 'exchange', 'logo_url', 'is_active', 'created_at'],
   });
 
   if (!stock) {
@@ -195,6 +201,7 @@ export const getStockByIdService = async (id, mode = 'standard') => {
     name: stock.name,
     sector: stock.sector,
     exchange: stock.exchange,
+    logo_url: stock.logo_url ?? null,
     is_active: stock.is_active,
     created_at: stock.created_at,
     latest_price: latestPriceRow

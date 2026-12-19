@@ -34,6 +34,10 @@ Stock.init(
       type: DataTypes.STRING(50),
       allowNull: true,
     },
+    logo_url: {
+      type: DataTypes.STRING(500),
+      allowNull: true,
+    },
     is_active: {
       type: DataTypes.BOOLEAN,
       allowNull: false,
