@@ -63,6 +63,8 @@ export class User extends Model {
     delete values.reset_password_otp_expires_at;
     delete values.verification_otp;
     delete values.verification_otp_expires_at;
+    delete values.avatar_key;
+    delete values.avatar_thumb_key;
     return values;
   }
 }
@@ -97,6 +99,18 @@ User.init(
     },
     avatar_url: {
       type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    avatar_thumb_url: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    avatar_key: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    avatar_thumb_key: {
+      type: DataTypes.STRING(255),
       allowNull: true,
     },
     auth_provider: {
@@ -169,6 +183,17 @@ User.init(
         if (user.password_hash && user.changed('password_hash')) {
           const saltRounds = 10;
           user.password_hash = await bcrypt.hash(user.password_hash, saltRounds);
+        }
+      },
+      afterDestroy: async (user) => {
+        // Automatically clean up profile photos from S3 whenever a user account is deleted
+        const keys = [user.avatar_key, user.avatar_thumb_key].filter(Boolean);
+        if (!keys.length) return;
+        try {
+          const { cleanupAvatarOnAccountDelete } = await import('../services/avatar.service.js');
+          await cleanupAvatarOnAccountDelete(user);
+        } catch (err) {
+          console.warn('[USER] Account deletion avatar cleanup warning:', err?.message || err);
         }
       },
     },

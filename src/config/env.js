@@ -48,6 +48,13 @@ const envSchema = z.object({
   CRON_STOCKS_SCHEDULE: z.string().default('45 16 * * 1-5'),
   CRON_FEATURES_SCHEDULE: z.string().default('15 17 * * 1-5'),
   CRON_RUN_COMPLIANCE_AFTER_FEATURES: z.string().default('true'),
+  AWS_REGION: z.string().default('ap-south-1'),
+  AWS_S3_BUCKET: z.string().default(''),
+  AWS_ACCESS_KEY_ID: z.string().optional(),
+  AWS_SECRET_ACCESS_KEY: z.string().optional(),
+  CDN_BASE_URL: z.string().default(''),
+  AVATAR_PRESIGN_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(300),
+  AVATAR_MAX_BYTES: z.coerce.number().int().min(102400).max(10485760).default(5242880),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -152,6 +159,27 @@ export const env = {
           process.env.CRON_RUN_COMPLIANCE_AFTER_FEATURES ??
           'true'
       ).toLowerCase() !== 'false',
+  },
+
+  // AWS S3 & CloudFront CDN (Private bucket for user profile photos)
+  s3: {
+    region: safeEnv.AWS_REGION || process.env.AWS_REGION || 'ap-south-1',
+    bucket: (safeEnv.AWS_S3_BUCKET || process.env.AWS_S3_BUCKET || '').trim(),
+    accessKeyId: (safeEnv.AWS_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY_ID || '').trim(),
+    secretAccessKey: (
+      safeEnv.AWS_SECRET_ACCESS_KEY ||
+      process.env.AWS_SECRET_ACCESS_KEY ||
+      ''
+    ).trim(),
+    cdnBaseUrl: (safeEnv.CDN_BASE_URL || process.env.CDN_BASE_URL || '')
+      .trim()
+      .replace(/\/+$/, ''),
+    presignTtlSeconds:
+      Number(safeEnv.AVATAR_PRESIGN_TTL_SECONDS) ||
+      Number(process.env.AVATAR_PRESIGN_TTL_SECONDS) ||
+      300,
+    maxUploadBytes:
+      Number(safeEnv.AVATAR_MAX_BYTES) || Number(process.env.AVATAR_MAX_BYTES) || 5 * 1024 * 1024,
   },
 };
 

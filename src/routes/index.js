@@ -6,6 +6,7 @@ import adminRoutes from './admin.routes.js';
 import complianceRoutes from './compliance.routes.js';
 import predictionRoutes from './prediction.routes.js';
 import watchlistRoutes from './watchlist.routes.js';
+import userRoutes from './user.routes.js';
 
 const router = Router();
 
@@ -46,5 +47,6 @@ router.use('/admin', adminRoutes);
 router.use('/compliance', complianceRoutes);
 router.use('/predictions', predictionRoutes);
 router.use('/watchlist', watchlistRoutes);
+router.use('/users', userRoutes);
 
 export default router;
