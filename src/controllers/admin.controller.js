@@ -5,6 +5,7 @@ import {
 } from '../services/marketData.service.js';
 import { refreshFundamentals } from '../services/fundamentals.service.js';
 import { runComplianceCheck } from '../services/compliance.service.js';
+import { getCronJobsStatus } from '../jobs/scheduler.js';
 
 /**
  * @desc    Manually trigger market data refresh for active stocks
@@ -82,9 +83,20 @@ export const syncVerifiedStocksMarketData = asyncHandler(async (req, res) => {
   return new ApiResponse(200, result, message).send(res);
 });
 
+/**
+ * @desc    Get status and last run info for server-side cron jobs
+ * @route   GET /api/v1/admin/cron/status
+ * @access  Private (Admin)
+ */
+export const getAdminCronStatus = asyncHandler(async (req, res) => {
+  const status = getCronJobsStatus();
+  return new ApiResponse(200, status, 'Cron jobs status retrieved successfully').send(res);
+});
+
 export default {
   refreshStocksMarketData,
   refreshStocksFeatures,
   runCompliance,
   syncVerifiedStocksMarketData,
+  getAdminCronStatus,
 };

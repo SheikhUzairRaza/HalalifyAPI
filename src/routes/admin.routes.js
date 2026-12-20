@@ -4,6 +4,7 @@ import {
   refreshStocksFeatures,
   runCompliance,
   syncVerifiedStocksMarketData,
+  getAdminCronStatus,
 } from '../controllers/admin.controller.js';
 import { protect, requireAdmin } from '../middlewares/auth.middleware.js';
 import { validate } from '../middlewares/validate.middleware.js';
@@ -217,5 +218,29 @@ router.post(
   validate(syncVerifiedMarketDataSchema),
   syncVerifiedStocksMarketData
 );
+
+/**
+ * @openapi
+ * /api/v1/admin/cron/status:
+ *   get:
+ *     summary: Get status and last run results for server-side cron jobs
+ *     description: Returns schedules, timezone, active state, and last run summaries for the daily stock price update and Finnhub features update cron jobs.
+ *     tags:
+ *       - Admin
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Cron jobs status retrieved successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ApiResponse'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden - admin role required
+ */
+router.get('/cron/status', protect, requireAdmin, getAdminCronStatus);
 
 export default router;

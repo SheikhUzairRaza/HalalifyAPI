@@ -43,6 +43,11 @@ const envSchema = z.object({
   AI_INTERNAL_SERVICE_TOKEN: z.string().default(''),
   AI_SERVICE_API_KEY: z.string().default(''),
   AI_SERVICE_API_KEY_HEADER: z.string().default('Authorization'),
+  ENABLE_CRON_JOBS: z.string().optional(),
+  CRON_TIMEZONE: z.string().default('America/New_York'),
+  CRON_STOCKS_SCHEDULE: z.string().default('45 16 * * 1-5'),
+  CRON_FEATURES_SCHEDULE: z.string().default('15 17 * * 1-5'),
+  CRON_RUN_COMPLIANCE_AFTER_FEATURES: z.string().default('true'),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -128,6 +133,25 @@ export const env = {
       '',
     apiKeyHeader:
       safeEnv.AI_SERVICE_API_KEY_HEADER || process.env.AI_SERVICE_API_KEY_HEADER || 'Authorization',
+  },
+
+  // Server-side Cron Jobs (Stock Market Data + Finnhub Features)
+  cron: {
+    enabled:
+      (safeEnv.ENABLE_CRON_JOBS ?? process.env.ENABLE_CRON_JOBS) !== undefined
+        ? String(safeEnv.ENABLE_CRON_JOBS ?? process.env.ENABLE_CRON_JOBS).toLowerCase() === 'true'
+        : (safeEnv.NODE_ENV || process.env.NODE_ENV) !== 'test',
+    timezone: safeEnv.CRON_TIMEZONE || process.env.CRON_TIMEZONE || 'America/New_York',
+    stocksSchedule:
+      safeEnv.CRON_STOCKS_SCHEDULE || process.env.CRON_STOCKS_SCHEDULE || '45 16 * * 1-5',
+    featuresSchedule:
+      safeEnv.CRON_FEATURES_SCHEDULE || process.env.CRON_FEATURES_SCHEDULE || '15 17 * * 1-5',
+    runComplianceAfterFeatures:
+      String(
+        safeEnv.CRON_RUN_COMPLIANCE_AFTER_FEATURES ??
+          process.env.CRON_RUN_COMPLIANCE_AFTER_FEATURES ??
+          'true'
+      ).toLowerCase() !== 'false',
   },
 };
 
