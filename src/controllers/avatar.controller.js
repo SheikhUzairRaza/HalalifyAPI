@@ -1,10 +1,19 @@
 import { z } from 'zod';
 import { asyncHandler, ApiResponse, ApiError } from '../utils/index.js';
+import { User } from '../models/index.js';
 import {
   createAvatarPresignedPostService,
   confirmAvatarUploadService,
   removeUserAvatarService,
 } from '../services/avatar.service.js';
+
+const updateProfileSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Name must be at least 2 characters')
+    .max(100, 'Name must be 100 characters or fewer'),
+});
 
 const presignSchema = z.object({
   content_type: z
@@ -66,8 +75,34 @@ export const removeAvatar = asyncHandler(async (req, res) => {
   return new ApiResponse(200, data, 'Profile photo removed successfully').send(res);
 });
 
+/**
+ * @desc    Update authenticated user's editable profile fields (name)
+ * @route   PATCH /api/v1/users/me
+ * @access  Private
+ */
+export const updateCurrentUserProfile = asyncHandler(async (req, res) => {
+  const parsed = updateProfileSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    throw new ApiError(
+      422,
+      parsed.error.issues[0]?.message || 'Please enter a valid name.',
+      parsed.error.issues
+    );
+  }
+
+  const user = await User.findByPk(req.user.id);
+  if (!user) {
+    throw new ApiError(404, 'User account not found.');
+  }
+
+  await user.update({ name: parsed.data.name });
+
+  return new ApiResponse(200, { user: user.toJSON() }, 'Profile updated successfully').send(res);
+});
+
 export default {
   presignAvatarUpload,
   confirmAvatarUpload,
   removeAvatar,
+  updateCurrentUserProfile,
 };

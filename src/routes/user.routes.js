@@ -3,6 +3,7 @@ import {
   presignAvatarUpload,
   confirmAvatarUpload,
   removeAvatar,
+  updateCurrentUserProfile,
 } from '../controllers/avatar.controller.js';
 import { protect } from '../middlewares/auth.middleware.js';
 import { createUserRateLimiter } from '../middlewares/rateLimit.middleware.js';
@@ -108,6 +109,39 @@ router.post('/me/avatar/confirm', protect, avatarConfirmLimiter, confirmAvatarUp
  *       401:
  *         description: Unauthorized
  */
+/**
+ * @openapi
+ * /api/v1/users/me:
+ *   patch:
+ *     summary: Update the authenticated user's display name
+ *     tags:
+ *       - User Profile
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - name
+ *             properties:
+ *               name:
+ *                 type: string
+ *                 minLength: 2
+ *                 maxLength: 100
+ *                 example: Uzair Raza
+ *     responses:
+ *       200:
+ *         description: Profile updated successfully
+ *       401:
+ *         description: Unauthorized
+ *       422:
+ *         description: Invalid name
+ */
+router.patch('/me', protect, updateCurrentUserProfile);
+
 router.delete('/me/avatar', protect, removeAvatar);
 
 export default router;
