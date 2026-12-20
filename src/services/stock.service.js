@@ -2,6 +2,7 @@ import { Op } from 'sequelize';
 import { Stock, MarketData, Feature, ComplianceCheck } from '../models/index.js';
 import { getAlpacaAsset } from './alpaca.service.js';
 import { getFinnhubSector } from './finnhub.service.js';
+import { formatCompliancePayload } from './compliance.service.js';
 import { ApiError } from '../utils/index.js';
 
 /**
@@ -106,18 +107,31 @@ export const getStocksService = async ({
     attributes: ['id', 'ticker', 'name', 'sector', 'exchange', 'logo_url', 'is_active', 'created_at'],
   });
 
-  // Attach latest price and compliance { is_compliant, reason } for each stock
+  // Attach latest price, market cap, and full compliance check details for each stock
   const stocksWithLatestPrice = await Promise.all(
     rows.map(async (stock) => {
-      const [latestPriceRow, complianceRow] = await Promise.all([
+      const [latestPriceRow, latestFeatureRow, complianceRow] = await Promise.all([
         MarketData.findOne({
           where: { stock_id: stock.id },
           order: [['date', 'DESC']],
           attributes: ['close', 'date'],
         }),
+        Feature.findOne({
+          where: { stock_id: stock.id },
+          order: [['date', 'DESC']],
+          attributes: ['market_cap', 'debt_to_assets', 'date'],
+        }),
         ComplianceCheck.findOne({
           where: { stock_id: stock.id, strictness_mode: strictnessMode },
-          attributes: ['is_compliant', 'reason'],
+          attributes: [
+            'is_compliant',
+            'sector_pass',
+            'debt_pass',
+            'reason',
+            'debt_to_assets_used',
+            'sector_used',
+            'checked_at',
+          ],
         }),
       ]);
 
@@ -130,18 +144,19 @@ export const getStocksService = async ({
         logo_url: stock.logo_url ?? null,
         is_active: stock.is_active,
         created_at: stock.created_at,
+        market_cap: latestFeatureRow?.market_cap ?? null,
+        financial_data_date: latestFeatureRow?.date ?? null,
         latest_price: latestPriceRow
           ? {
               close: latestPriceRow.close,
               date: latestPriceRow.date,
             }
           : null,
-        compliance: complianceRow
-          ? {
-              is_compliant: complianceRow.is_compliant,
-              reason: complianceRow.reason,
-            }
-          : null,
+        compliance: formatCompliancePayload(
+          complianceRow,
+          strictnessMode,
+          latestFeatureRow?.date || null
+        ),
       };
     })
   );
@@ -187,11 +202,19 @@ export const getStockByIdService = async (id, mode = 'standard') => {
     Feature.findOne({
       where: { stock_id: stock.id },
       order: [['date', 'DESC']],
-      attributes: ['debt_ratio', 'debt_to_assets', 'pe_ratio', 'market_cap'],
+      attributes: ['date', 'debt_ratio', 'debt_to_assets', 'pe_ratio', 'market_cap'],
     }),
     ComplianceCheck.findOne({
       where: { stock_id: stock.id, strictness_mode: strictnessMode },
-      attributes: ['is_compliant', 'reason'],
+      attributes: [
+        'is_compliant',
+        'sector_pass',
+        'debt_pass',
+        'reason',
+        'debt_to_assets_used',
+        'sector_used',
+        'checked_at',
+      ],
     }),
   ]);
 
@@ -204,6 +227,8 @@ export const getStockByIdService = async (id, mode = 'standard') => {
     logo_url: stock.logo_url ?? null,
     is_active: stock.is_active,
     created_at: stock.created_at,
+    market_cap: latestFeatureRow?.market_cap ?? null,
+    financial_data_date: latestFeatureRow?.date ?? null,
     latest_price: latestPriceRow
       ? {
           close: latestPriceRow.close,
@@ -212,18 +237,18 @@ export const getStockByIdService = async (id, mode = 'standard') => {
       : null,
     fundamentals: latestFeatureRow
       ? {
+          date: latestFeatureRow.date,
           debt_ratio: latestFeatureRow.debt_ratio,
           debt_to_assets: latestFeatureRow.debt_to_assets,
           pe_ratio: latestFeatureRow.pe_ratio,
           market_cap: latestFeatureRow.market_cap,
         }
       : null,
-    compliance: complianceRow
-      ? {
-          is_compliant: complianceRow.is_compliant,
-          reason: complianceRow.reason,
-        }
-      : null,
+    compliance: formatCompliancePayload(
+      complianceRow,
+      strictnessMode,
+      latestFeatureRow?.date || null
+    ),
   };
 };
 

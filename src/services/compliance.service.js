@@ -189,6 +189,80 @@ export const runComplianceCheck = async () => {
 };
 
 /**
+ * Format a ComplianceCheck row with structured check values, limits, and dates
+ * for the Shariah Certificate UI.
+ */
+export const formatCompliancePayload = (checkRow, mode = 'standard', financialDataDate = null) => {
+  if (!checkRow) return null;
+  const normalizedMode = String(mode || 'standard').trim().toLowerCase() === 'strict' ? 'strict' : 'standard';
+  const debtLimit = DEBT_LIMIT[normalizedMode] ?? DEBT_LIMIT.standard;
+  const isInsufficient = checkRow.reason === 'Insufficient data';
+  const debtUsed =
+    checkRow.debt_to_assets_used !== null &&
+    checkRow.debt_to_assets_used !== undefined &&
+    !Number.isNaN(Number(checkRow.debt_to_assets_used))
+      ? Number(checkRow.debt_to_assets_used)
+      : null;
+
+  const status = isInsufficient
+    ? 'insufficient_data'
+    : checkRow.is_compliant
+      ? 'compliant'
+      : 'non_compliant';
+
+  const sectorStatus = isInsufficient
+    ? checkRow.sector_used
+      ? 'pass'
+      : 'insufficient_data'
+    : checkRow.sector_pass
+      ? 'pass'
+      : 'fail';
+
+  const debtStatus = isInsufficient
+    ? debtUsed === null
+      ? 'insufficient_data'
+      : debtUsed < debtLimit
+        ? 'pass'
+        : 'fail'
+    : checkRow.debt_pass
+      ? 'pass'
+      : 'fail';
+
+  return {
+    is_compliant: Boolean(checkRow.is_compliant),
+    status,
+    sector_pass: Boolean(checkRow.sector_pass),
+    debt_pass: Boolean(checkRow.debt_pass),
+    reason: checkRow.reason,
+    debt_to_assets_used: debtUsed,
+    debt_limit: debtLimit,
+    sector_used: checkRow.sector_used || null,
+    financial_data_date: financialDataDate || null,
+    checked_at: checkRow.checked_at,
+    checks: [
+      {
+        key: 'business_activity',
+        name: 'Business activity & sector',
+        status: sectorStatus,
+        passed: sectorStatus === 'pass',
+        value: checkRow.sector_used || null,
+        limit: normalizedMode === 'strict' ? 'Permissible sector (strict)' : 'Permissible sector',
+        unit: 'sector',
+      },
+      {
+        key: 'debt_to_assets',
+        name: 'Debt to total assets',
+        status: debtStatus,
+        passed: debtStatus === 'pass',
+        value: debtUsed,
+        limit: debtLimit,
+        unit: 'ratio',
+      },
+    ],
+  };
+};
+
+/**
  * Step 11: GET /api/v1/stocks/:id/compliance?mode=standard
  * Returns compliance check row for stock in requested mode (default 'standard').
  * Wrong id -> 404. Never evaluated -> compliance: null (not 500).
@@ -207,38 +281,36 @@ export const getStockComplianceService = async (id, mode = 'standard') => {
   const strictnessMode =
     String(mode || 'standard').trim().toLowerCase() === 'strict' ? 'strict' : 'standard';
 
-  const checkRow = await ComplianceCheck.findOne({
-    where: {
-      stock_id: stock.id,
-      strictness_mode: strictnessMode,
-    },
-    attributes: [
-      'is_compliant',
-      'sector_pass',
-      'debt_pass',
-      'reason',
-      'debt_to_assets_used',
-      'sector_used',
-      'checked_at',
-    ],
-  });
+  const [checkRow, latestFeatureRow] = await Promise.all([
+    ComplianceCheck.findOne({
+      where: {
+        stock_id: stock.id,
+        strictness_mode: strictnessMode,
+      },
+      attributes: [
+        'is_compliant',
+        'sector_pass',
+        'debt_pass',
+        'reason',
+        'debt_to_assets_used',
+        'sector_used',
+        'checked_at',
+      ],
+    }),
+    Feature.findOne({
+      where: { stock_id: stock.id },
+      order: [['date', 'DESC']],
+      attributes: ['date', 'debt_to_assets', 'market_cap'],
+    }),
+  ]);
 
   return {
     stock_id: stock.id,
     ticker: stock.ticker,
     name: stock.name,
     strictness_mode: strictnessMode,
-    compliance: checkRow
-      ? {
-          is_compliant: checkRow.is_compliant,
-          sector_pass: checkRow.sector_pass,
-          debt_pass: checkRow.debt_pass,
-          reason: checkRow.reason,
-          debt_to_assets_used: checkRow.debt_to_assets_used,
-          sector_used: checkRow.sector_used,
-          checked_at: checkRow.checked_at,
-        }
-      : null,
+    financial_data_date: latestFeatureRow?.date || null,
+    compliance: formatCompliancePayload(checkRow, strictnessMode, latestFeatureRow?.date || null),
   };
 };
 
@@ -326,6 +398,7 @@ export const getComplianceSummaryService = async (mode = 'standard') => {
 
 export default {
   evaluateStock,
+  formatCompliancePayload,
   runComplianceCheck,
   getStockComplianceService,
   getComplianceSummaryService,
