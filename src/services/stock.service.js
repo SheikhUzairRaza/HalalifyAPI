@@ -155,7 +155,8 @@ export const getStocksService = async ({
         compliance: formatCompliancePayload(
           complianceRow,
           strictnessMode,
-          latestFeatureRow?.date || null
+          latestFeatureRow?.date || null,
+          stock
         ),
       };
     })

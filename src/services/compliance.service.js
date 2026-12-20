@@ -19,6 +19,140 @@ const TICKER_BLOCKLIST_SET = new Set(
 );
 
 /**
+ * Pure single source of truth: derive the overall screening verdict strictly
+ * from individual check results so a verdict can never contradict its checks.
+ * - Any check failed -> 'non_compliant'
+ * - None failed, but any check missing data -> 'insufficient_data'
+ * - Every check passed -> 'compliant'
+ */
+export const deriveVerdictFromChecks = (checks = []) => {
+  if (!Array.isArray(checks) || !checks.length) return 'insufficient_data';
+  if (checks.some((c) => c.status === 'fail')) return 'non_compliant';
+  if (checks.some((c) => c.status === 'insufficient_data')) return 'insufficient_data';
+  return 'compliant';
+};
+
+/**
+ * Evaluate the individual business-activity and debt checks purely from their
+ * own inputs and limits (never storing or trusting contradictory flags).
+ */
+export const computeComplianceChecks = ({ sector, ticker, debtToAssets, mode = 'standard' }) => {
+  const normalizedMode = String(mode || 'standard').trim().toLowerCase() === 'strict' ? 'strict' : 'standard';
+  const debtLimit = DEBT_LIMIT[normalizedMode] ?? DEBT_LIMIT.standard;
+  const rawSector = sector ? String(sector).trim() : '';
+  const rawTicker = ticker ? String(ticker).trim().toUpperCase() : '';
+
+  const hasValidSector = rawSector.length > 0;
+  const hasValidDebt =
+    debtToAssets !== null &&
+    debtToAssets !== undefined &&
+    String(debtToAssets).trim() !== '' &&
+    Number.isFinite(Number(debtToAssets)) &&
+    Number(debtToAssets) >= 0;
+
+  const debtNumber = hasValidDebt ? Number(Number(debtToAssets).toFixed(4)) : null;
+
+  // 1. Business activity & sector check
+  let sectorStatus = 'insufficient_data';
+  let sectorFailReason = null;
+
+  if (hasValidSector) {
+    const normalizedSector = rawSector.toLowerCase();
+    const normalizedTicker = rawTicker.toLowerCase();
+    if (PROHIBITED_SECTOR_SET.has(normalizedSector)) {
+      sectorStatus = 'fail';
+      sectorFailReason = `Prohibited sector (${rawSector})`;
+    } else if (normalizedMode === 'strict' && STRICT_EXTRA_SECTOR_SET.has(normalizedSector)) {
+      sectorStatus = 'fail';
+      sectorFailReason = `Prohibited sector in strict mode (${rawSector})`;
+    } else if (rawTicker && TICKER_BLOCKLIST_SET.has(normalizedTicker)) {
+      sectorStatus = 'fail';
+      sectorFailReason = `Prohibited business activity for ${rawTicker} (${rawSector})`;
+    } else {
+      sectorStatus = 'pass';
+    }
+  }
+
+  // 2. Debt-to-assets check: strictly compare its own number against its own limit
+  let debtStatus = 'insufficient_data';
+  let debtFailReason = null;
+
+  if (debtNumber !== null) {
+    if (debtNumber >= debtLimit) {
+      debtStatus = 'fail';
+      debtFailReason = `Debt-to-assets (${(debtNumber * 100).toFixed(1)}%) is at or above the ${Math.round(debtLimit * 100)}% ${normalizedMode} limit`;
+    } else {
+      debtStatus = 'pass';
+    }
+  }
+
+  const checks = [
+    {
+      key: 'business_activity',
+      name: 'Business activity & sector',
+      status: sectorStatus,
+      passed: sectorStatus === 'pass',
+      value: hasValidSector ? rawSector : null,
+      limit: 'Must be a permitted business',
+      unit: 'sector',
+    },
+    {
+      key: 'debt_to_assets',
+      name: 'Debt to total assets',
+      status: debtStatus,
+      passed: debtStatus === 'pass',
+      value: debtNumber,
+      limit: debtLimit,
+      unit: 'ratio',
+    },
+  ];
+
+  const status = deriveVerdictFromChecks(checks);
+  const isCompliant = status === 'compliant';
+  const limitPct = Math.round(debtLimit * 100);
+
+  let reason;
+  let verdictSentence;
+  if (status === 'compliant') {
+    reason = `Compliant: Sector (${rawSector}) is permitted and debt-to-assets (${(debtNumber * 100).toFixed(1)}%) is below the ${limitPct}% ${normalizedMode} limit.`;
+    verdictSentence = `Passed all active ${normalizedMode} checks, including business activity and the ${limitPct}% debt limit.`;
+  } else if (status === 'insufficient_data') {
+    reason = 'Insufficient data';
+    const missingNames = checks
+      .filter((c) => c.status === 'insufficient_data')
+      .map((c) => c.name.toLowerCase());
+    verdictSentence = `Missing ${missingNames.join(' and ')} data, so a screening verdict cannot be issued yet.`;
+  } else {
+    const reasons = [];
+    if (sectorFailReason) reasons.push(sectorFailReason);
+    if (debtFailReason) reasons.push(debtFailReason);
+    reason = `Non-compliant: ${reasons.join('; ')}.`;
+
+    if (sectorStatus === 'fail' && debtStatus === 'fail') {
+      verdictSentence = `Did not pass because its business activity is not permitted and its debt is at or above the ${limitPct}% ${normalizedMode} limit.`;
+    } else if (sectorStatus === 'fail') {
+      verdictSentence = `Did not pass because its core business activity (${rawSector}) is not permitted under ${normalizedMode} rules.`;
+    } else {
+      verdictSentence = `Did not pass because its debt-to-assets (${(debtNumber * 100).toFixed(1)}%) is at or above the ${limitPct}% ${normalizedMode} limit.`;
+    }
+  }
+
+  return {
+    mode: normalizedMode,
+    debtLimit,
+    debtNumber,
+    sectorUsed: hasValidSector ? rawSector : null,
+    sectorStatus,
+    debtStatus,
+    checks,
+    status,
+    isCompliant,
+    reason,
+    verdictSentence,
+  };
+};
+
+/**
  * Step 8: Evaluate a single stock's Shariah compliance for a given strictness mode
  * @param {object} stock - Stock record ({ id, ticker, sector })
  * @param {object|null} features - Latest Feature record ({ debt_to_assets })
@@ -26,85 +160,22 @@ const TICKER_BLOCKLIST_SET = new Set(
  * @returns {object} ComplianceCheck attributes ready for DB upsert
  */
 export const evaluateStock = (stock, features, mode = 'standard') => {
-  const normalizedMode = String(mode).trim().toLowerCase() === 'strict' ? 'strict' : 'standard';
-  const rawSector = stock?.sector ? String(stock.sector).trim() : '';
-  const rawTicker = stock?.ticker ? String(stock.ticker).trim().toUpperCase() : '';
-  const rawDebt = features?.debt_to_assets;
-
-  const hasValidSector = rawSector.length > 0;
-  const hasValidDebt =
-    rawDebt !== null &&
-    rawDebt !== undefined &&
-    String(rawDebt).trim() !== '' &&
-    !Number.isNaN(Number(rawDebt));
-
-  // 1. sector ya debt_to_assets missing -> is_compliant = false, reason "Insufficient data", stop
-  if (!hasValidSector || !hasValidDebt) {
-    return {
-      stock_id: stock?.id || null,
-      strictness_mode: normalizedMode,
-      is_compliant: false,
-      sector_pass: false,
-      debt_pass: false,
-      reason: 'Insufficient data',
-      debt_to_assets_used: hasValidDebt ? Number(Number(rawDebt).toFixed(4)) : null,
-      sector_used: hasValidSector ? rawSector : null,
-      checked_at: new Date(),
-    };
-  }
-
-  const normalizedSector = rawSector.toLowerCase();
-  const normalizedTicker = rawTicker.toLowerCase();
-  const debtToAssets = Number(rawDebt);
-  const debtLimit = DEBT_LIMIT[normalizedMode] ?? DEBT_LIMIT.standard;
-
-  // 2. sector prohibited (strict mein STRICT_EXTRA bhi) ya ticker blocklist mein -> sector_pass = false
-  let sectorPass = true;
-  let sectorFailReason = null;
-
-  if (PROHIBITED_SECTOR_SET.has(normalizedSector)) {
-    sectorPass = false;
-    sectorFailReason = `Prohibited sector (${rawSector})`;
-  } else if (normalizedMode === 'strict' && STRICT_EXTRA_SECTOR_SET.has(normalizedSector)) {
-    sectorPass = false;
-    sectorFailReason = `Prohibited sector in strict mode (${rawSector})`;
-  } else if (TICKER_BLOCKLIST_SET.has(normalizedTicker)) {
-    sectorPass = false;
-    sectorFailReason = `Prohibited business activity for ticker ${rawTicker} (${rawSector})`;
-  }
-
-  // 3. debt_to_assets >= DEBT_LIMIT[mode] -> debt_pass = false
-  let debtPass = true;
-  let debtFailReason = null;
-
-  if (debtToAssets >= debtLimit) {
-    debtPass = false;
-    debtFailReason = `Debt-to-assets (${debtToAssets.toFixed(4)}) exceeds ${normalizedMode} limit (${debtLimit.toFixed(2)})`;
-  }
-
-  // 4. is_compliant = sector_pass AND debt_pass
-  const isCompliant = sectorPass && debtPass;
-
-  // 5. Saaf reason likho. Dono rules fail hon to dono reasons shamil karo.
-  let reason;
-  if (isCompliant) {
-    reason = `Compliant: Sector (${rawSector}) is permissible and debt-to-assets (${debtToAssets.toFixed(4)}) is below ${normalizedMode} limit (${debtLimit.toFixed(2)}).`;
-  } else {
-    const reasons = [];
-    if (!sectorPass && sectorFailReason) reasons.push(sectorFailReason);
-    if (!debtPass && debtFailReason) reasons.push(debtFailReason);
-    reason = `Non-compliant: ${reasons.join('; ')}.`;
-  }
+  const evaluated = computeComplianceChecks({
+    sector: stock?.sector,
+    ticker: stock?.ticker,
+    debtToAssets: features?.debt_to_assets,
+    mode,
+  });
 
   return {
-    stock_id: stock.id,
-    strictness_mode: normalizedMode,
-    is_compliant: isCompliant,
-    sector_pass: sectorPass,
-    debt_pass: debtPass,
-    reason,
-    debt_to_assets_used: Number(debtToAssets.toFixed(4)),
-    sector_used: rawSector,
+    stock_id: stock?.id || null,
+    strictness_mode: evaluated.mode,
+    is_compliant: evaluated.isCompliant,
+    sector_pass: evaluated.sectorStatus === 'pass',
+    debt_pass: evaluated.debtStatus === 'pass',
+    reason: evaluated.reason,
+    debt_to_assets_used: evaluated.debtNumber,
+    sector_used: evaluated.sectorUsed,
     checked_at: new Date(),
   };
 };
@@ -189,76 +260,38 @@ export const runComplianceCheck = async () => {
 };
 
 /**
- * Format a ComplianceCheck row with structured check values, limits, and dates
- * for the Shariah Certificate UI.
+ * Format a ComplianceCheck row by re-deriving every check's pass/fail/no-data
+ * status strictly from its own value vs limit and deriving the overall verdict
+ * strictly from those checks so list, map, certificate, and stock page always agree.
  */
-export const formatCompliancePayload = (checkRow, mode = 'standard', financialDataDate = null) => {
+export const formatCompliancePayload = (
+  checkRow,
+  mode = 'standard',
+  financialDataDate = null,
+  stockMeta = null
+) => {
   if (!checkRow) return null;
-  const normalizedMode = String(mode || 'standard').trim().toLowerCase() === 'strict' ? 'strict' : 'standard';
-  const debtLimit = DEBT_LIMIT[normalizedMode] ?? DEBT_LIMIT.standard;
-  const isInsufficient = checkRow.reason === 'Insufficient data';
-  const debtUsed =
-    checkRow.debt_to_assets_used !== null &&
-    checkRow.debt_to_assets_used !== undefined &&
-    !Number.isNaN(Number(checkRow.debt_to_assets_used))
-      ? Number(checkRow.debt_to_assets_used)
-      : null;
 
-  const status = isInsufficient
-    ? 'insufficient_data'
-    : checkRow.is_compliant
-      ? 'compliant'
-      : 'non_compliant';
-
-  const sectorStatus = isInsufficient
-    ? checkRow.sector_used
-      ? 'pass'
-      : 'insufficient_data'
-    : checkRow.sector_pass
-      ? 'pass'
-      : 'fail';
-
-  const debtStatus = isInsufficient
-    ? debtUsed === null
-      ? 'insufficient_data'
-      : debtUsed < debtLimit
-        ? 'pass'
-        : 'fail'
-    : checkRow.debt_pass
-      ? 'pass'
-      : 'fail';
+  const computed = computeComplianceChecks({
+    sector: checkRow.sector_used ?? stockMeta?.sector ?? null,
+    ticker: stockMeta?.ticker ?? null,
+    debtToAssets: checkRow.debt_to_assets_used,
+    mode,
+  });
 
   return {
-    is_compliant: Boolean(checkRow.is_compliant),
-    status,
-    sector_pass: Boolean(checkRow.sector_pass),
-    debt_pass: Boolean(checkRow.debt_pass),
-    reason: checkRow.reason,
-    debt_to_assets_used: debtUsed,
-    debt_limit: debtLimit,
-    sector_used: checkRow.sector_used || null,
+    is_compliant: computed.isCompliant,
+    status: computed.status,
+    sector_pass: computed.sectorStatus === 'pass',
+    debt_pass: computed.debtStatus === 'pass',
+    reason: computed.reason,
+    verdict_sentence: computed.verdictSentence,
+    debt_to_assets_used: computed.debtNumber,
+    debt_limit: computed.debtLimit,
+    sector_used: computed.sectorUsed,
     financial_data_date: financialDataDate || null,
     checked_at: checkRow.checked_at,
-    checks: [
-      {
-        key: 'business_activity',
-        name: 'Business activity & sector',
-        status: sectorStatus,
-        passed: sectorStatus === 'pass',
-        value: checkRow.sector_used || null,
-        limit: normalizedMode === 'strict' ? 'Permissible sector (strict)' : 'Permissible sector',
-        unit: 'sector',
-      },
-      {
-        key: 'debt_to_assets',
-        name: 'Debt to total assets',
-        status: debtStatus,
-        passed: debtStatus === 'pass',
-        value: debtUsed,
-        limit: debtLimit,
-        unit: 'ratio',
-      },
-    ],
+    checks: computed.checks,
   };
 };
 
@@ -310,7 +343,12 @@ export const getStockComplianceService = async (id, mode = 'standard') => {
     name: stock.name,
     strictness_mode: strictnessMode,
     financial_data_date: latestFeatureRow?.date || null,
-    compliance: formatCompliancePayload(checkRow, strictnessMode, latestFeatureRow?.date || null),
+    compliance: formatCompliancePayload(
+      checkRow,
+      strictnessMode,
+      latestFeatureRow?.date || null,
+      stock
+    ),
   };
 };
 
@@ -397,6 +435,8 @@ export const getComplianceSummaryService = async (mode = 'standard') => {
 };
 
 export default {
+  deriveVerdictFromChecks,
+  computeComplianceChecks,
   evaluateStock,
   formatCompliancePayload,
   runComplianceCheck,
