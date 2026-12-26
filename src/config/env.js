@@ -39,6 +39,7 @@ const envSchema = z.object({
   SMTP_PASS: z.string().default(''),
   SMTP_FROM: z.string().default('Halalfy Support <no-reply@halalfy.com>'),
   AI_SERVICE_URL: z.string().default('http://127.0.0.1:8000'),
+  AI_SERVICE_BASE_URL: z.string().optional(),
   AI_SERVICE_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(15000),
   AI_INTERNAL_SERVICE_TOKEN: z.string().default(''),
   AI_SERVICE_API_KEY: z.string().default(''),
@@ -130,7 +131,13 @@ export const env = {
 
   // HalalifyAI Internal Service Configuration
   ai: {
-    baseUrl: (safeEnv.AI_SERVICE_URL || process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, ''),
+    baseUrl: (
+      safeEnv.AI_SERVICE_BASE_URL ||
+      process.env.AI_SERVICE_BASE_URL ||
+      safeEnv.AI_SERVICE_URL ||
+      process.env.AI_SERVICE_URL ||
+      'http://127.0.0.1:8000'
+    ).replace(/\/+$/, ''),
     timeoutMs: Number(safeEnv.AI_SERVICE_TIMEOUT_MS) || Number(process.env.AI_SERVICE_TIMEOUT_MS) || 15000,
     apiKey:
       safeEnv.AI_INTERNAL_SERVICE_TOKEN ||
