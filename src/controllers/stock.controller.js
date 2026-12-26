@@ -10,6 +10,7 @@ import {
   getStockComplianceService,
   getComplianceSummaryService,
 } from '../services/compliance.service.js';
+import { getStockComplianceHistoryService } from '../services/complianceAlert.service.js';
 
 /**
  * @desc    Add new stock by ticker (fetches name & exchange from Alpaca Markets)
@@ -86,6 +87,20 @@ export const getComplianceSummary = asyncHandler(async (req, res) => {
   return new ApiResponse(200, result, 'Compliance summary retrieved successfully').send(res);
 });
 
+/**
+ * @desc    Get historical compliance snapshots & latest change for a stock timeline
+ * @route   GET /api/v1/stocks/:id/compliance/history
+ * @access  Public
+ */
+export const getStockComplianceHistory = asyncHandler(async (req, res) => {
+  const result = await getStockComplianceHistoryService(
+    req.params.id,
+    req.query.mode,
+    req.query.limit
+  );
+  return new ApiResponse(200, result, 'Stock compliance history retrieved successfully').send(res);
+});
+
 export default {
   addStock,
   getStocks,
@@ -93,5 +108,6 @@ export default {
   getStockMarketDataHistory,
   getStockFeaturesHistory,
   getStockCompliance,
+  getStockComplianceHistory,
   getComplianceSummary,
 };

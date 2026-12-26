@@ -200,8 +200,125 @@ If you did not create an account on Halalify, please disregard this email.`;
   }
 };
 
+/**
+ * Send ONE compliance change summary email per compliance run (never one per stock).
+ * Always includes a one-click unsubscribe link and factual non-advice notice.
+ */
+export const sendComplianceSummaryEmail = async ({
+  to,
+  name = 'Member',
+  items = [],
+  unsubscribeUrl = '',
+}) => {
+  if (!to || !Array.isArray(items) || !items.length) {
+    return { success: false, skipped: true };
+  }
+
+  const mailTransporter = getMailTransporter();
+  const count = items.length;
+  const subject =
+    count === 1
+      ? `Compliance update: ${items[0].headline}`
+      : `Compliance update: ${count} watchlist stocks changed`;
+
+  const badgeColors = {
+    failed: { bg: '#faeae8', fg: '#9e2d22', label: 'Failed' },
+    warning: { bg: '#f8f0dc', fg: '#8a6418', label: 'Close to limit' },
+    compliant: { bg: '#e6f4ec', fg: '#0b5d44', label: 'Compliant' },
+    data_unavailable: { bg: '#eef0ed', fg: '#54635c', label: 'Data not available' },
+  };
+
+  const escapeHtml = (str) =>
+    String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const plainLines = items.map(
+    (item) => `- ${item.headline}\n  ${item.detail_text}${item.financial_data_date ? ` (Data date: ${item.financial_data_date})` : ''}`
+  );
+
+  const plainText = `HalalifyAI Compliance Summary
+
+Assalamu Alaikum ${name},
+
+Here is a summary of compliance updates for stocks you follow:
+
+${plainLines.join('\n\n')}
+
+Not financial or religious advice.
+
+Unsubscribe from compliance alert emails: ${unsubscribeUrl || 'Update your alert settings in HalalifyAI.'}`;
+
+  const htmlRows = items
+    .map((item) => {
+      const badge = badgeColors[item.severity] || badgeColors.data_unavailable;
+      return `
+        <tr>
+          <td style="padding: 14px 0; border-bottom: 1px solid #eceae0;">
+            <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:${badge.bg};color:${badge.fg};margin-bottom:6px;">
+              ${badge.label}
+            </span>
+            <div style="font-size:15px;font-weight:600;color:#14332a;margin-bottom:3px;">
+              ${escapeHtml(item.headline)}
+            </div>
+            <div style="font-size:13px;color:#586960;">
+              ${escapeHtml(item.detail_text)}
+            </div>
+          </td>
+        </tr>`;
+    })
+    .join('');
+
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+    <body style="margin:0;padding:20px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#f5f3eb;color:#14332a;">
+      <div style="max-width:580px;margin:0 auto;background:#ffffff;padding:30px 28px;border-radius:12px;border:1px solid #e4e1d5;">
+        <h2 style="font-size:20px;font-weight:600;color:#052a22;margin:0 0 8px;">Compliance Update Summary</h2>
+        <p style="font-size:14px;color:#586960;margin:0 0 18px;">
+          Assalamu Alaikum ${escapeHtml(name)}, here ${count === 1 ? 'is the latest compliance change' : `are the ${count} latest compliance changes`} for stocks you follow:
+        </p>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+          ${htmlRows}
+        </table>
+        <p style="font-size:12px;color:#6c7b73;margin:20px 0 0;">
+          Factual screening summary only. Not financial or religious advice.
+        </p>
+        <div style="border-top:1px solid #eceae0;margin-top:18px;padding-top:14px;font-size:12px;color:#7c8a82;">
+          Don't want these emails?
+          ${
+            unsubscribeUrl
+              ? `<a href="${escapeHtml(unsubscribeUrl)}" style="color:#0b5d44;text-decoration:underline;">Unsubscribe from compliance alert emails</a>.`
+              : 'Turn off compliance alert emails anytime in Settings.'
+          }
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  try {
+    const info = await mailTransporter.sendMail({
+      from: env.mail.from,
+      to,
+      subject,
+      text: plainText,
+      html: htmlContent,
+    });
+    console.log(`[EMAIL] Compliance summary sent to ${to} (${count} changes, MessageId: ${info.messageId || 'json'})`);
+    return { success: true, messageId: info.messageId };
+  } catch (error) {
+    console.error(`[EMAIL ERROR] Failed to send compliance summary to ${to}:`, error.message);
+    return { success: false, error: error.message };
+  }
+};
+
 export default {
   getMailTransporter,
   sendPasswordResetEmail,
   sendVerificationEmail,
+  sendComplianceSummaryEmail,
 };

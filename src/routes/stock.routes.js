@@ -6,6 +6,7 @@ import {
   getStockMarketDataHistory,
   getStockFeaturesHistory,
   getStockCompliance,
+  getStockComplianceHistory,
 } from '../controllers/stock.controller.js';
 import { validate } from '../middlewares/validate.middleware.js';
 import {
@@ -271,6 +272,36 @@ router.get(
   '/:id/compliance',
   validate({ params: stockIdParamSchema, query: complianceModeQuerySchema }),
   getStockCompliance
+);
+
+/**
+ * @openapi
+ * /api/v1/stocks/{id}/compliance/history:
+ *   get:
+ *     summary: Get historical Shariah compliance snapshots and recent change for a stock
+ *     tags:
+ *       - Stocks
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *       - in: query
+ *         name: mode
+ *         schema:
+ *           type: string
+ *           enum: [standard, strict]
+ *           default: standard
+ *     responses:
+ *       200:
+ *         description: Historical compliance snapshots retrieved successfully
+ */
+router.get(
+  '/:id/compliance/history',
+  validate({ params: stockIdParamSchema, query: complianceModeQuerySchema }),
+  getStockComplianceHistory
 );
 
 export default router;

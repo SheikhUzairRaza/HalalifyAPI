@@ -8,6 +8,7 @@ import predictionRoutes from './prediction.routes.js';
 import watchlistRoutes from './watchlist.routes.js';
 import userRoutes from './user.routes.js';
 import screeningRoutes from './screening.routes.js';
+import alertRoutes from './alert.routes.js';
 
 const router = Router();
 
@@ -50,5 +51,6 @@ router.use('/predictions', predictionRoutes);
 router.use('/watchlist', watchlistRoutes);
 router.use('/users', userRoutes);
 router.use('/screening', screeningRoutes);
+router.use('/alerts', alertRoutes);
 
 export default router;

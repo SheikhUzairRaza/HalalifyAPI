@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { sequelize, Stock, Feature, ComplianceCheck } from '../models/index.js';
 import { ApiError } from '../utils/index.js';
 import {
@@ -6,6 +7,10 @@ import {
   STRICT_EXTRA_SECTORS,
   TICKER_BLOCKLIST,
 } from '../config/compliance.js';
+import {
+  dispatchAlertsForRunChanges,
+  recordSnapshotAndDetectChange,
+} from './complianceAlert.service.js';
 
 // Pre-normalized sets (trimmed and lowercased) for case-insensitive matching
 const PROHIBITED_SECTOR_SET = new Set(
@@ -191,11 +196,15 @@ export const runComplianceCheck = async () => {
     order: [['ticker', 'ASC']],
   });
 
+  const runId = crypto.randomUUID();
+  const runTimestamp = new Date();
   const modes = ['standard', 'strict'];
   let evaluated = 0;
   let compliant = 0;
   let non_compliant = 0;
   let insufficient_data = 0;
+  let snapshotsSaved = 0;
+  const detectedChanges = [];
 
   const by_mode = {
     standard: { evaluated: 0, compliant: 0, non_compliant: 0, insufficient_data: 0 },
@@ -211,10 +220,29 @@ export const runComplianceCheck = async () => {
       });
 
       const recordsToUpsert = [];
+      const modeEvaluations = [];
 
       for (const mode of modes) {
-        const checkResult = evaluateStock(stock, latestFeature, mode);
+        const computed = computeComplianceChecks({
+          sector: stock?.sector,
+          ticker: stock?.ticker,
+          debtToAssets: latestFeature?.debt_to_assets,
+          mode,
+        });
+
+        const checkResult = {
+          stock_id: stock?.id || null,
+          strictness_mode: computed.mode,
+          is_compliant: computed.isCompliant,
+          sector_pass: computed.sectorStatus === 'pass',
+          debt_pass: computed.debtStatus === 'pass',
+          reason: computed.reason,
+          debt_to_assets_used: computed.debtNumber,
+          sector_used: computed.sectorUsed,
+          checked_at: runTimestamp,
+        };
         recordsToUpsert.push(checkResult);
+        modeEvaluations.push(computed);
 
         evaluated++;
         by_mode[mode].evaluated++;
@@ -245,16 +273,43 @@ export const runComplianceCheck = async () => {
           'updated_at',
         ],
       });
+
+      // Append dated snapshots (never overwriting old history) & detect changes
+      for (const computed of modeEvaluations) {
+        const { change } = await recordSnapshotAndDetectChange({
+          runId,
+          stock,
+          evaluated: computed,
+          financialDataDate: latestFeature?.date || null,
+          checkedAt: runTimestamp,
+        });
+        snapshotsSaved++;
+        if (change) detectedChanges.push(change);
+      }
     } catch (err) {
       console.error(`[COMPLIANCE ERROR] Failed for stock ${stock.ticker}:`, err.message);
     }
   }
 
+  let alertDispatch = { alertsCreated: 0, emailsSent: 0 };
+  if (detectedChanges.length) {
+    try {
+      alertDispatch = await dispatchAlertsForRunChanges(detectedChanges);
+    } catch (err) {
+      console.error('[COMPLIANCE ALERTS ERROR] Failed dispatching alerts:', err.message);
+    }
+  }
+
   return {
+    run_id: runId,
     evaluated,
     compliant,
     non_compliant,
     insufficient_data,
+    snapshots_saved: snapshotsSaved,
+    changes_detected: detectedChanges.length,
+    alerts_created: alertDispatch.alertsCreated,
+    emails_sent: alertDispatch.emailsSent,
     by_mode,
   };
 };
