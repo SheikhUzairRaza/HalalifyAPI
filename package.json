@@ -12,6 +12,7 @@
     "seed:stocks": "node --env-file=.env scripts/seedStocks.js",
     "backfill:history": "node --env-file=.env scripts/backfillHistory.js",
     "backfill:logos": "node --env-file=.env scripts/backfillLogos.js",
+    "build:mcp": "tsc -p mcp/tsconfig.json",
     "test": "node --test tests/*.test.js"
   },
   "repository": {
@@ -28,6 +29,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",
     "@aws-sdk/s3-presigned-post": "^3.1194.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "axios": "^1.20.0",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
@@ -44,5 +46,10 @@
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1",
     "zod": "^4.5.2"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
   }
 }

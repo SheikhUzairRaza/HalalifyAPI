@@ -6,6 +6,8 @@ import swaggerUi from 'swagger-ui-express';
 import routes from './routes/index.js';
 import errorHandler from './middlewares/error.middleware.js';
 import swaggerSpec from './config/swagger.js';
+import { env } from './config/env.js';
+import { createMcpRouter } from '../mcp/dist/server.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,6 +38,18 @@ app.get('/api/docs.json', (req, res) => {
 // API Routes (Mounted under /api and /api/v1 for compatibility)
 app.use('/api/v1', routes);
 app.use('/api', routes);
+
+// Official TypeScript MCP Server (Streamable HTTP at /mcp + OAuth 2.1 discovery)
+app.use(
+  createMcpRouter({
+    internalApiBaseUrl: `http://127.0.0.1:${env.port}/api/v1`,
+    publicBaseUrl: env.mcp.publicBaseUrl || undefined,
+    accessSecret: env.jwt.accessSecret,
+    freeApiKeys: env.mcp.freeApiKeys,
+    rateLimitWindowMs: env.mcp.rateLimitWindowMs,
+    rateLimitMax: env.mcp.rateLimitMax,
+  })
+);
 
 // Global Error Handler
 app.use(errorHandler);

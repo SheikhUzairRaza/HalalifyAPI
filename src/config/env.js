@@ -56,6 +56,10 @@ const envSchema = z.object({
   CDN_BASE_URL: z.string().default(''),
   AVATAR_PRESIGN_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(300),
   AVATAR_MAX_BYTES: z.coerce.number().int().min(102400).max(10485760).default(5242880),
+  PUBLIC_API_URL: z.string().default(''),
+  MCP_FREE_API_KEYS: z.string().default('halalify_free_v1'),
+  MCP_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60000),
+  MCP_RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(60),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -187,6 +191,25 @@ export const env = {
       300,
     maxUploadBytes:
       Number(safeEnv.AVATAR_MAX_BYTES) || Number(process.env.AVATAR_MAX_BYTES) || 5 * 1024 * 1024,
+  },
+
+  // Official MCP Server (hosted at /mcp via Streamable HTTP)
+  mcp: {
+    publicBaseUrl: (safeEnv.PUBLIC_API_URL || process.env.PUBLIC_API_URL || '')
+      .trim()
+      .replace(/\/+$/, ''),
+    freeApiKeys: String(
+      safeEnv.MCP_FREE_API_KEYS || process.env.MCP_FREE_API_KEYS || 'halalify_free_v1'
+    )
+      .split(',')
+      .map((k) => k.trim())
+      .filter(Boolean),
+    rateLimitWindowMs:
+      Number(safeEnv.MCP_RATE_LIMIT_WINDOW_MS) ||
+      Number(process.env.MCP_RATE_LIMIT_WINDOW_MS) ||
+      60_000,
+    rateLimitMax:
+      Number(safeEnv.MCP_RATE_LIMIT_MAX) || Number(process.env.MCP_RATE_LIMIT_MAX) || 60,
   },
 };
 
