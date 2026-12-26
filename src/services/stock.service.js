@@ -71,11 +71,9 @@ export const getStocksService = async ({
   page = 1,
   limit = 20,
 }) => {
-  const where = {};
-
-  if (is_active !== undefined) {
-    where.is_active = is_active;
-  }
+  const where = {
+    is_active: is_active !== undefined ? is_active : true,
+  };
 
   if (sector) {
     where.sector = { [Op.like]: `%${sector.trim()}%` };
