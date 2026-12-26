@@ -533,7 +533,10 @@ export const getMyAlertsService = async (userId, { limit = 50 } = {}) => {
           ],
         },
       ],
-      order: [['created_at', 'DESC']],
+      order: [
+        [{ model: ComplianceChange, as: 'change' }, 'detected_at', 'DESC'],
+        ['created_at', 'DESC'],
+      ],
       limit: safeLimit,
     }),
     ComplianceAlert.count({
