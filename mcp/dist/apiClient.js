@@ -17,13 +17,13 @@ export class HalalifyRestClient {
         });
         return Array.isArray(res.data?.data?.stocks) ? res.data.data.stocks : [];
     }
-    async listAllStocks(mode = 'standard') {
+    async listAllStocks() {
         const all = [];
         let page = 1;
         let totalPages = 1;
         do {
             const res = await this.http.get('/stocks', {
-                params: { page, limit: 100, mode },
+                params: { page, limit: 100 },
             });
             const batch = Array.isArray(res.data?.data?.stocks)
                 ? res.data.data.stocks
@@ -42,10 +42,8 @@ export class HalalifyRestClient {
         const exact = matches.find((s) => String(s.ticker || '').trim().toUpperCase() === target);
         return exact || null;
     }
-    async getStockCompliance(stockId, mode = 'standard') {
-        const res = await this.http.get(`/stocks/${encodeURIComponent(stockId)}/compliance`, {
-            params: { mode },
-        });
+    async getPublicScreening() {
+        const res = await this.http.get('/screening/public');
         return res.data?.data;
     }
     async getLatestPredictions() {

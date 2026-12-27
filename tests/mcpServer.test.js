@@ -20,23 +20,6 @@ function createFakeRestClient() {
       sector: 'Technology',
       exchange: 'NASDAQ',
       latest_price: { date: '2026-12-24', close: 337.76 },
-      compliance: {
-        is_compliant: true,
-        status: 'compliant',
-        sector_pass: true,
-        debt_pass: true,
-        reason: 'Compliant',
-        verdict_sentence: 'Passed all active standard checks.',
-        debt_to_assets_used: 0.198,
-        debt_limit: 0.33,
-        sector_used: 'Technology',
-        financial_data_date: '2026-12-15',
-        checked_at: '2026-12-26T10:00:00.000Z',
-        checks: [
-          { key: 'business_activity', name: 'Business activity & sector', status: 'pass', passed: true, value: 'Technology', limit: 'Must be a permitted business', unit: 'sector' },
-          { key: 'debt_to_assets', name: 'Debt to total assets', status: 'pass', passed: true, value: 0.198, limit: 0.33, unit: 'ratio' },
-        ],
-      },
     },
     {
       id: 'stock-jpm',
@@ -45,23 +28,6 @@ function createFakeRestClient() {
       sector: 'Banking',
       exchange: 'NYSE',
       latest_price: { date: '2026-12-24', close: 238.9 },
-      compliance: {
-        is_compliant: false,
-        status: 'non_compliant',
-        sector_pass: false,
-        debt_pass: false,
-        reason: 'Non-compliant: Prohibited sector (Banking).',
-        verdict_sentence: 'Did not pass because Banking is not permitted.',
-        debt_to_assets_used: 0.64,
-        debt_limit: 0.33,
-        sector_used: 'Banking',
-        financial_data_date: '2026-12-15',
-        checked_at: '2026-12-26T10:00:00.000Z',
-        checks: [
-          { key: 'business_activity', name: 'Business activity & sector', status: 'fail', passed: false, value: 'Banking', limit: 'Must be a permitted business', unit: 'sector' },
-          { key: 'debt_to_assets', name: 'Debt to total assets', status: 'fail', passed: false, value: 0.64, limit: 0.33, unit: 'ratio' },
-        ],
-      },
     },
     {
       id: 'stock-nodata',
@@ -70,25 +36,83 @@ function createFakeRestClient() {
       sector: 'Technology',
       exchange: 'NASDAQ',
       latest_price: { date: '2026-12-24', close: 50.0 },
-      compliance: {
-        is_compliant: false,
-        status: 'insufficient_data',
-        sector_pass: true,
-        debt_pass: false,
-        reason: 'Insufficient data',
-        verdict_sentence: 'Missing debt to total assets data.',
-        debt_to_assets_used: null,
-        debt_limit: 0.33,
-        sector_used: 'Technology',
-        financial_data_date: null,
-        checked_at: '2026-12-26T10:00:00.000Z',
-        checks: [
-          { key: 'business_activity', name: 'Business activity & sector', status: 'pass', passed: true, value: 'Technology', limit: 'Must be a permitted business', unit: 'sector' },
-          { key: 'debt_to_assets', name: 'Debt to total assets', status: 'insufficient_data', passed: false, value: null, limit: 0.33, unit: 'ratio' },
-        ],
-      },
     },
   ];
+
+  const screeningSnapshot = {
+    as_of: '2026-12-25',
+    provider: 'Halal Terminal',
+    methodology: 'FTSE',
+    published_on: '2026-12-01',
+    release_revision: '2026-12',
+    release_state: 'current_month',
+    source_url: 'https://halalterminal.com/dataset',
+    provider_url: 'https://halalterminal.com',
+    dataset_url: 'https://halalterminal.com/dataset',
+    license_url: 'https://creativecommons.org/licenses/by/4.0/',
+    refresh: {
+      status: 'checked',
+      last_attempted_at: '2026-12-25T10:00:00.000Z',
+      last_successful_check_at: '2026-12-25T10:00:00.000Z',
+    },
+    companies: [
+      {
+        stock_id: 'stock-aapl',
+        ticker: 'AAPL',
+        name: 'Apple Inc.',
+        sector: 'Technology',
+        methodology: 'FTSE',
+        status: 'Compliant',
+        provider_verdict: 'Compliant',
+        provider_record: {
+          status_ftse: 'Compliant',
+          status_aaoifi: 'Compliant',
+          status_djim: 'Compliant',
+          status_msci: 'Compliant',
+          status_sp: 'Compliant',
+          overall_status: 'Compliant',
+          purification_rate: 0.42,
+        },
+        screened_on: '2026-11-30',
+        published_on: '2026-12-01',
+        source_url: 'https://halalterminal.com/stocks/aapl',
+      },
+      {
+        stock_id: 'stock-jpm',
+        ticker: 'JPM',
+        name: 'JPMorgan Chase & Co.',
+        sector: 'Banking',
+        methodology: 'FTSE',
+        status: 'Non-compliant',
+        provider_verdict: 'Non-compliant',
+        provider_record: {
+          status_ftse: 'Non-compliant',
+          status_aaoifi: 'Non-compliant',
+          status_djim: 'Non-compliant',
+          status_msci: 'Non-compliant',
+          status_sp: 'Non-compliant',
+          overall_status: 'Non-compliant',
+          purification_rate: null,
+        },
+        screened_on: '2026-11-30',
+        published_on: '2026-12-01',
+        source_url: 'https://halalterminal.com/stocks/jpm',
+      },
+      {
+        stock_id: 'stock-nodata',
+        ticker: 'NODT',
+        name: 'NoData Corp.',
+        sector: 'Technology',
+        methodology: 'FTSE',
+        status: 'Needs review',
+        provider_verdict: null,
+        provider_record: null,
+        screened_on: null,
+        published_on: '2026-12-01',
+        source_url: null,
+      },
+    ],
+  };
 
   return {
     async searchStocks(query) {
@@ -103,16 +127,8 @@ function createFakeRestClient() {
     async findStockByTicker(ticker) {
       return catalog.find((s) => s.ticker === ticker.trim().toUpperCase()) || null;
     },
-    async getStockCompliance(stockId, mode = 'standard') {
-      const found = catalog.find((s) => s.id === stockId);
-      return {
-        stock_id: stockId,
-        ticker: found?.ticker,
-        name: found?.name,
-        strictness_mode: mode,
-        financial_data_date: found?.compliance?.financial_data_date || null,
-        compliance: found?.compliance || null,
-      };
+    async getPublicScreening() {
+      return screeningSnapshot;
     },
     async getLatestPredictions() {
       return {
@@ -150,12 +166,12 @@ function createFakeRestClient() {
             created_at: '2026-12-25T10:00:00.000Z',
             stock: { id: 'stock-aapl', ticker: 'AAPL', name: 'Apple Inc.', short_name: 'Apple' },
             change: {
-              change_type: 'close_to_limit',
+              change_type: 'status_change',
               severity: 'warning',
-              headline: 'Apple is close to the debt limit',
-              detail_text: 'Debt rose from 20% to 23.5% (limit 25%)',
-              factual_summary: 'Debt is within 2 percentage points of the 25% limit.',
-              financial_data_date: '2026-12-15',
+              headline: 'Apple screening updated',
+              detail_text: 'FTSE screening snapshot refreshed',
+              factual_summary: 'Halal Terminal FTSE screening status was updated.',
+              financial_data_date: '2026-11-30',
               detected_at: '2026-12-25T10:00:00.000Z',
             },
           },
@@ -199,7 +215,6 @@ async function mcpRpc(baseUrl, body, headers = {}) {
     body: JSON.stringify(body),
   });
   const text = await res.text();
-  // Streamable HTTP may return SSE ("event: message\ndata: {...}") or plain JSON
   let json = null;
   const dataLine = text.split('\n').find((line) => line.startsWith('data: '));
   if (dataLine) {
@@ -259,7 +274,7 @@ test('HalalifyAI MCP Server end-to-end Streamable HTTP, auth, OAuth discovery, a
       assert.equal(tool.annotations?.readOnlyHint, true);
     }
 
-    // 4. check_stock (compliant) includes values, limits, data_date, checks_used, disclaimer, NEVER "AAOIFI compliant"
+    // 4. check_stock (compliant) returns Halal Terminal FTSE + 5 standards, data_date, disclaimer
     const aaplRes = await mcpRpc(
       baseUrl,
       { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'check_stock', arguments: { ticker: 'AAPL' } } },
@@ -267,12 +282,15 @@ test('HalalifyAI MCP Server end-to-end Streamable HTTP, auth, OAuth discovery, a
     );
     const aaplData = JSON.parse(aaplRes.json.result.content[0].text);
     assert.equal(aaplData.verdict, 'Compliant');
-    assert.equal(aaplData.data_date, '2026-12-15');
+    assert.equal(aaplData.provider, 'Halal Terminal');
+    assert.equal(aaplData.active_methodology, 'FTSE');
+    assert.equal(aaplData.data_date, '2026-11-30');
     assert.equal(aaplData.disclaimer, MCP_DISCLAIMER);
+    assert.equal(aaplData.standards.length, 6);
     assert.ok(Array.isArray(aaplData.checks_used) && aaplData.checks_used.length > 0);
     assert.equal(aaplRes.raw.toLowerCase().includes('aaoifi compliant'), false);
 
-    // 5. check_stock (missing data) returns "Insufficient data"
+    // 5. check_stock (needs review / missing data) returns "Insufficient data"
     const nodataRes = await mcpRpc(
       baseUrl,
       { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'check_stock', arguments: { ticker: 'NODT' } } },
@@ -293,7 +311,7 @@ test('HalalifyAI MCP Server end-to-end Streamable HTTP, auth, OAuth discovery, a
     assert.equal(forecastData.horizon, '20 trading days');
     assert.equal(forecastData.disclaimer, MCP_DISCLAIMER);
 
-    // 7. check_portfolio computes exact failing share
+    // 7. check_portfolio computes exact failing share using Halal Terminal screening
     const portRes = await mcpRpc(
       baseUrl,
       {
@@ -335,6 +353,7 @@ test('HalalifyAI MCP Server end-to-end Streamable HTTP, auth, OAuth discovery, a
     const watchData = JSON.parse(watchOk.json.result.content[0].text);
     assert.equal(watchData.count, 1);
     assert.equal(watchData.stocks[0].ticker, 'AAPL');
+    assert.equal(watchData.stocks[0].verdict, 'Compliant');
 
     const alertsOk = await mcpRpc(
       baseUrl,

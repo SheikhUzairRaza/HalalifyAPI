@@ -11,41 +11,55 @@ export interface StockSummary {
     date?: string;
     close?: number | string;
   } | null;
-  compliance?: CompliancePayload | null;
 }
 
-export interface ComplianceCheckItem {
-  key: string;
-  name: string;
-  status: 'pass' | 'fail' | 'insufficient_data';
-  passed: boolean;
-  value: string | number | null;
-  limit: string | number | null;
-  unit?: string;
+export interface ScreeningProviderRecord {
+  ftse?: string | null;
+  aaoifi?: string | null;
+  djim?: string | null;
+  msci?: string | null;
+  sp?: string | null;
+  status_aaoifi?: string | null;
+  status_djim?: string | null;
+  status_ftse?: string | null;
+  status_msci?: string | null;
+  status_sp?: string | null;
+  overall_status?: string | null;
+  purification_rate?: number | string | null;
+  [key: string]: unknown;
 }
 
-export interface CompliancePayload {
-  is_compliant: boolean;
-  status: 'compliant' | 'non_compliant' | 'insufficient_data';
-  sector_pass: boolean;
-  debt_pass: boolean;
-  reason: string;
-  verdict_sentence?: string;
-  debt_to_assets_used: number | null;
-  debt_limit: number | null;
-  sector_used: string | null;
-  financial_data_date: string | null;
-  checked_at: string | null;
-  checks?: ComplianceCheckItem[];
-}
-
-export interface StockComplianceResponse {
-  stock_id: string;
+export interface ScreeningCompany {
+  stock_id: string | null;
   ticker: string;
   name: string;
-  strictness_mode: 'standard' | 'strict';
-  financial_data_date: string | null;
-  compliance: CompliancePayload | null;
+  sector: string | null;
+  methodology: string;
+  status: 'Compliant' | 'Non-compliant' | 'Needs review';
+  provider_verdict: string | null;
+  provider_record: ScreeningProviderRecord | null;
+  screened_on: string | null;
+  published_on: string | null;
+  source_url: string | null;
+}
+
+export interface ScreeningSnapshotResponse {
+  as_of: string;
+  provider: string;
+  methodology: string;
+  published_on: string | null;
+  release_revision: string | null;
+  release_state: 'current_month' | 'older_release' | 'unavailable';
+  source_url: string | null;
+  provider_url: string;
+  dataset_url: string;
+  license_url: string;
+  refresh: {
+    status: 'never_checked' | 'checking' | 'checked' | 'failed';
+    last_attempted_at: string | null;
+    last_successful_check_at: string | null;
+  };
+  companies: ScreeningCompany[];
 }
 
 export interface LatestPredictionsResponse {
@@ -128,14 +142,14 @@ export class HalalifyRestClient {
     return Array.isArray(res.data?.data?.stocks) ? res.data.data.stocks : [];
   }
 
-  async listAllStocks(mode: 'standard' | 'strict' = 'standard'): Promise<StockSummary[]> {
+  async listAllStocks(): Promise<StockSummary[]> {
     const all: StockSummary[] = [];
     let page = 1;
     let totalPages = 1;
 
     do {
       const res = await this.http.get('/stocks', {
-        params: { page, limit: 100, mode },
+        params: { page, limit: 100 },
       });
       const batch: StockSummary[] = Array.isArray(res.data?.data?.stocks)
         ? res.data.data.stocks
@@ -156,13 +170,8 @@ export class HalalifyRestClient {
     return exact || null;
   }
 
-  async getStockCompliance(
-    stockId: string,
-    mode: 'standard' | 'strict' = 'standard'
-  ): Promise<StockComplianceResponse> {
-    const res = await this.http.get(`/stocks/${encodeURIComponent(stockId)}/compliance`, {
-      params: { mode },
-    });
+  async getPublicScreening(): Promise<ScreeningSnapshotResponse> {
+    const res = await this.http.get('/screening/public');
     return res.data?.data;
   }
 

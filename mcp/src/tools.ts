@@ -1,116 +1,75 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import {
-  ComplianceCheckItem,
-  CompliancePayload,
   HalalifyRestClient,
-  StockSummary,
+  ScreeningCompany,
+  ScreeningSnapshotResponse,
 } from './apiClient.js';
 import { logMcpToolCall, McpAuthContext } from './auth.js';
 
 export const MCP_DISCLAIMER = 'Not financial or religious advice.';
 export const EXPERIMENTAL_MODEL_LABEL = 'Experimental model';
 
-export function getChecksUsedList(mode: 'standard' | 'strict' = 'standard'): string[] {
-  const limitPct = mode === 'strict' ? '25%' : '33%';
+export function getChecksUsedList(): string[] {
   return [
-    `Business activity & sector (${mode} rules)`,
-    `Debt to total assets (< ${limitPct} ${mode} limit)`,
+    'Halal Terminal S&P 500 Shariah Compliance Dataset (CC BY 4.0)',
+    'Active methodology: FTSE Shariah standard',
+    'Additional reference methodologies: AAOIFI, DJIM, MSCI, S&P, and Overall',
   ];
 }
 
-export function formatVerdictLabel(
-  status?: 'compliant' | 'non_compliant' | 'insufficient_data' | null
+export function formatScreeningVerdict(
+  status?: string | null
 ): 'Compliant' | 'Non-compliant' | 'Insufficient data' {
-  if (status === 'compliant') return 'Compliant';
-  if (status === 'non_compliant') return 'Non-compliant';
+  const normalized = String(status || '').trim().toLowerCase();
+  if (normalized === 'compliant' || normalized === 'pass' || normalized === 'halal') {
+    return 'Compliant';
+  }
+  if (
+    normalized === 'non-compliant' ||
+    normalized === 'non_compliant' ||
+    normalized === 'fail' ||
+    normalized === 'not halal'
+  ) {
+    return 'Non-compliant';
+  }
   return 'Insufficient data';
 }
 
-function formatRatioPercent(value: number | string | null | undefined): string | null {
-  if (value === null || value === undefined || value === '') return null;
-  const num = Number(value);
-  if (!Number.isFinite(num)) return null;
-  const pct = num <= 1.5 ? num * 100 : num;
-  return `${pct.toFixed(1)}%`;
-}
-
-function formatCheckRows(compliance: CompliancePayload | null, mode: 'standard' | 'strict') {
-  const limitPct = mode === 'strict' ? 0.25 : 0.33;
-
-  if (!compliance) {
+function buildStandardsRows(company: ScreeningCompany | null) {
+  const rec = company?.provider_record || null;
+  if (!company) {
     return [
-      {
-        name: 'Business activity & sector',
-        status: 'Insufficient data',
-        value: 'Not available',
-        limit: 'Must be a permitted business',
-      },
-      {
-        name: 'Debt to total assets',
-        status: 'Insufficient data',
-        value: 'Not available',
-        limit: `${Math.round(limitPct * 100)}%`,
-      },
+      { standard: 'FTSE (Active)', status: 'Insufficient data' },
+      { standard: 'AAOIFI', status: 'Insufficient data' },
+      { standard: 'DJIM', status: 'Insufficient data' },
+      { standard: 'MSCI', status: 'Insufficient data' },
+      { standard: 'S&P', status: 'Insufficient data' },
+      { standard: 'Overall', status: 'Insufficient data' },
     ];
   }
 
-  const rawChecks: ComplianceCheckItem[] = Array.isArray(compliance.checks)
-    ? compliance.checks
-    : [
-        {
-          key: 'business_activity',
-          name: 'Business activity & sector',
-          status: compliance.sector_used
-            ? compliance.sector_pass
-              ? 'pass'
-              : 'fail'
-            : 'insufficient_data',
-          passed: Boolean(compliance.sector_pass),
-          value: compliance.sector_used,
-          limit: 'Must be a permitted business',
-          unit: 'sector',
-        },
-        {
-          key: 'debt_to_assets',
-          name: 'Debt to total assets',
-          status:
-            compliance.debt_to_assets_used !== null && compliance.debt_to_assets_used !== undefined
-              ? compliance.debt_pass
-                ? 'pass'
-                : 'fail'
-              : 'insufficient_data',
-          passed: Boolean(compliance.debt_pass),
-          value: compliance.debt_to_assets_used,
-          limit: compliance.debt_limit ?? limitPct,
-          unit: 'ratio',
-        },
-      ];
+  return [
+    {
+      standard: 'FTSE (Active)',
+      status: formatScreeningVerdict(rec?.ftse ?? rec?.status_ftse ?? company.status),
+    },
+    { standard: 'AAOIFI', status: formatScreeningVerdict(rec?.aaoifi ?? rec?.status_aaoifi) },
+    { standard: 'DJIM', status: formatScreeningVerdict(rec?.djim ?? rec?.status_djim) },
+    { standard: 'MSCI', status: formatScreeningVerdict(rec?.msci ?? rec?.status_msci) },
+    { standard: 'S&P', status: formatScreeningVerdict(rec?.sp ?? rec?.status_sp) },
+    { standard: 'Overall', status: formatScreeningVerdict(rec?.overall_status) },
+  ];
+}
 
-  return rawChecks.map((check) => {
-    const isRatio = check.unit === 'ratio' || check.key === 'debt_to_assets';
-    return {
-      name: check.name,
-      status:
-        check.status === 'pass'
-          ? 'Pass'
-          : check.status === 'fail'
-            ? 'Fail'
-            : 'Insufficient data',
-      value:
-        check.value === null || check.value === undefined
-          ? 'Insufficient data'
-          : isRatio
-            ? formatRatioPercent(check.value) || 'Insufficient data'
-            : String(check.value),
-      limit:
-        check.limit === null || check.limit === undefined
-          ? 'Not specified'
-          : isRatio
-            ? formatRatioPercent(check.limit) || String(check.limit)
-            : String(check.limit),
-    };
-  });
+function buildScreeningMap(snapshot: ScreeningSnapshotResponse | null): Map<string, ScreeningCompany> {
+  const map = new Map<string, ScreeningCompany>();
+  const list = Array.isArray(snapshot?.companies) ? snapshot.companies : [];
+  for (const company of list) {
+    const key = String(company.ticker || '').trim().toUpperCase();
+    if (key) map.set(key, company);
+  }
+  return map;
 }
 
 function buildToolResult(payload: Record<string, unknown>, isError = false) {
@@ -144,7 +103,7 @@ export function createHalalifyMcpServer(deps: {
     version: '1.0.0',
   });
 
-  const runLogged = async <TArgs>(
+  const runLogged = async (
     toolName: string,
     requiresOAuth: boolean,
     fn: () => Promise<Record<string, unknown>>
@@ -164,7 +123,7 @@ export function createHalalifyMcpServer(deps: {
           error: 'Sign-in required',
           message: `The ${toolName} tool requires signing in to your HalalifyAI account via OAuth. Public stock screening and forecast tools work with a free key.`,
           data_date: new Date().toISOString().slice(0, 10),
-          checks_used: getChecksUsedList('standard'),
+          checks_used: getChecksUsedList(),
           disclaimer: MCP_DISCLAIMER,
         },
         true
@@ -177,7 +136,7 @@ export function createHalalifyMcpServer(deps: {
       const enriched = {
         ...payload,
         data_date: payload.data_date ?? 'Not available',
-        checks_used: payload.checks_used ?? getChecksUsedList('standard'),
+        checks_used: payload.checks_used ?? getChecksUsedList(),
         disclaimer: MCP_DISCLAIMER,
       };
       logMcpToolCall({
@@ -203,7 +162,7 @@ export function createHalalifyMcpServer(deps: {
           error: 'HalalifyAI request failed',
           message,
           data_date: 'Not available',
-          checks_used: getChecksUsedList('standard'),
+          checks_used: getChecksUsedList(),
           disclaimer: MCP_DISCLAIMER,
         },
         true
@@ -246,7 +205,7 @@ export function createHalalifyMcpServer(deps: {
             price_date: s.latest_price?.date || null,
           })),
           data_date: dataDate,
-          checks_used: getChecksUsedList('standard'),
+          checks_used: getChecksUsedList(),
         };
       })
   );
@@ -255,17 +214,14 @@ export function createHalalifyMcpServer(deps: {
   server.registerTool(
     'check_stock',
     {
-      title: 'Check Stock Shariah Compliance',
+      title: 'Check Stock Shariah Screening',
       description:
-        'Check a single stock\'s Shariah screening verdict, every individual check with its value and limit, ' +
-        'and the date of the financial data used. Missing data is always returned as "Insufficient data". ' +
-        'Examples: check_stock({ ticker: "AAPL" }), check_stock({ ticker: "INTC", mode: "strict" }).',
+        'Check a single stock\'s Shariah screening verdict using Halal Terminal\'s S&P 500 Shariah Compliance Dataset ' +
+        '(active FTSE methodology plus AAOIFI, DJIM, MSCI, S&P, and Overall comparisons), purification rate if present, ' +
+        'and the screening date. Missing data is always returned as "Insufficient data". ' +
+        'Examples: check_stock({ ticker: "AAPL" }), check_stock({ ticker: "JPM" }).',
       inputSchema: {
         ticker: z.string().min(1).max(15).describe('US stock ticker symbol, e.g. "AAPL", "MSFT", "JPM".'),
-        mode: z
-          .enum(['standard', 'strict'])
-          .optional()
-          .describe('Screening strictness mode: "standard" (33% debt limit) or "strict" (25% debt limit). Default: "standard".'),
       },
       annotations: {
         readOnlyHint: true,
@@ -273,43 +229,55 @@ export function createHalalifyMcpServer(deps: {
         idempotentHint: true,
       },
     },
-    async ({ ticker, mode }) =>
+    async ({ ticker }) =>
       runLogged('check_stock', false, async () => {
-        const resolvedMode = mode ?? 'standard';
-        const stock = await restClient.findStockByTicker(ticker);
-        if (!stock) {
+        const target = ticker.trim().toUpperCase();
+        const [stock, snapshot] = await Promise.all([
+          restClient.findStockByTicker(target),
+          restClient.getPublicScreening(),
+        ]);
+        const screeningMap = buildScreeningMap(snapshot);
+        const screened = screeningMap.get(target) || null;
+
+        if (!stock && !screened) {
           return {
-            ticker: ticker.trim().toUpperCase(),
+            ticker: target,
             found: false,
             verdict: 'Insufficient data',
-            message: `Ticker "${ticker.trim().toUpperCase()}" was not found in HalalifyAI's active 50-stock US universe.`,
-            data_date: 'Not available',
-            checks_used: getChecksUsedList(resolvedMode),
+            message: `Ticker "${target}" was not found in HalalifyAI's active 50-stock US universe.`,
+            data_date: snapshot?.published_on || snapshot?.as_of || 'Not available',
+            checks_used: getChecksUsedList(),
           };
         }
 
-        const complianceRes = await restClient.getStockCompliance(stock.id, resolvedMode);
-        const comp = complianceRes?.compliance ?? null;
-        const verdict = formatVerdictLabel(comp?.status);
+        const verdict = formatScreeningVerdict(screened?.status);
+        const purificationRaw = screened?.provider_record?.purification_rate;
+        const purificationRate =
+          purificationRaw !== null && purificationRaw !== undefined && Number.isFinite(Number(purificationRaw))
+            ? Number(purificationRaw)
+            : null;
 
         return {
-          ticker: stock.ticker,
-          name: stock.name,
-          sector: stock.sector || 'Not available',
-          screening_mode: resolvedMode,
+          ticker: screened?.ticker || stock?.ticker || target,
+          name: screened?.name || stock?.name || target,
+          sector: screened?.sector || stock?.sector || 'Not available',
+          provider: snapshot?.provider || 'Halal Terminal',
+          active_methodology: screened?.methodology || snapshot?.methodology || 'FTSE',
           verdict,
-          summary:
-            comp?.verdict_sentence ||
-            comp?.reason ||
-            'Insufficient data to issue a screening verdict.',
-          checks: formatCheckRows(comp, resolvedMode),
+          purification_rate_pct: purificationRate,
+          standards: buildStandardsRows(screened),
+          screened_on: screened?.screened_on || null,
+          published_on: screened?.published_on || snapshot?.published_on || null,
+          source_url: screened?.source_url || snapshot?.source_url || null,
+          license_url: snapshot?.license_url || null,
           data_date:
-            comp?.financial_data_date ||
-            complianceRes?.financial_data_date ||
-            stock.latest_price?.date ||
+            screened?.screened_on ||
+            screened?.published_on ||
+            snapshot?.published_on ||
+            snapshot?.as_of ||
+            stock?.latest_price?.date ||
             'Not available',
-          checked_at: comp?.checked_at || null,
-          checks_used: getChecksUsedList(resolvedMode),
+          checks_used: getChecksUsedList(),
         };
       })
   );
@@ -320,16 +288,15 @@ export function createHalalifyMcpServer(deps: {
     {
       title: 'List Screened Stocks by Sector & Verdict',
       description:
-        'List stocks in the HalalifyAI universe filtered by sector and compliance verdict. ' +
+        'List stocks in the HalalifyAI universe filtered by sector and Halal Terminal FTSE screening verdict. ' +
         'Examples: list_compliant_stocks({ sector: "Technology", verdict: "compliant" }), ' +
-        'list_compliant_stocks({ verdict: "non_compliant", mode: "strict" }).',
+        'list_compliant_stocks({ verdict: "non_compliant" }).',
       inputSchema: {
         sector: z.string().max(60).optional().describe('Optional sector filter, e.g. "Technology", "Healthcare", "Financials".'),
         verdict: z
           .enum(['compliant', 'non_compliant', 'insufficient_data', 'all'])
           .optional()
-          .describe('Compliance verdict filter. Default: "compliant".'),
-        mode: z.enum(['standard', 'strict']).optional().describe('Screening strictness mode. Default: "standard".'),
+          .describe('Screening verdict filter. Default: "compliant".'),
         limit: z.number().int().min(1).max(50).optional().describe('Maximum stocks to return (1-50, default 25).'),
       },
       annotations: {
@@ -338,48 +305,67 @@ export function createHalalifyMcpServer(deps: {
         idempotentHint: true,
       },
     },
-    async ({ sector, verdict, mode, limit }) =>
+    async ({ sector, verdict, limit }) =>
       runLogged('list_compliant_stocks', false, async () => {
-        const resolvedMode = mode ?? 'standard';
         const targetVerdict = verdict ?? 'compliant';
         const maxRows = limit ?? 25;
         const sectorNeedle = sector?.trim().toLowerCase() || '';
 
-        const allStocks = await restClient.listAllStocks(resolvedMode);
-        const filtered = allStocks.filter((s: StockSummary) => {
-          const status = s.compliance?.status || 'insufficient_data';
-          const matchesVerdict = targetVerdict === 'all' || status === targetVerdict;
+        const [allStocks, snapshot] = await Promise.all([
+          restClient.listAllStocks(),
+          restClient.getPublicScreening(),
+        ]);
+        const screeningMap = buildScreeningMap(snapshot);
+
+        const enriched = allStocks.map((s) => {
+          const key = String(s.ticker || '').trim().toUpperCase();
+          const screened = screeningMap.get(key) || null;
+          const normalizedVerdict = formatScreeningVerdict(screened?.status);
+          const statusKey =
+            normalizedVerdict === 'Compliant'
+              ? 'compliant'
+              : normalizedVerdict === 'Non-compliant'
+                ? 'non_compliant'
+                : 'insufficient_data';
+          return { stock: s, screened, normalizedVerdict, statusKey };
+        });
+
+        const filtered = enriched.filter(({ stock, screened, statusKey }) => {
+          const matchesVerdict = targetVerdict === 'all' || statusKey === targetVerdict;
+          const sectorValue = screened?.sector || stock.sector || '';
           const matchesSector =
-            !sectorNeedle || String(s.sector || '').toLowerCase().includes(sectorNeedle);
+            !sectorNeedle || String(sectorValue).toLowerCase().includes(sectorNeedle);
           return matchesVerdict && matchesSector;
         });
 
-        const dataDate = getLatestDate(
-          filtered.flatMap((s) => [s.compliance?.financial_data_date, s.latest_price?.date])
-        );
+        const dataDate = getLatestDate([
+          snapshot?.published_on,
+          snapshot?.as_of,
+          ...filtered.map((item) => item.screened?.screened_on || item.stock.latest_price?.date),
+        ]);
 
         return {
-          screening_mode: resolvedMode,
+          provider: snapshot?.provider || 'Halal Terminal',
+          active_methodology: snapshot?.methodology || 'FTSE',
           filters: {
             sector: sector || 'All sectors',
-            verdict: targetVerdict === 'all' ? 'All verdicts' : formatVerdictLabel(targetVerdict),
+            verdict:
+              targetVerdict === 'all'
+                ? 'All verdicts'
+                : formatScreeningVerdict(targetVerdict),
           },
           total_matches: filtered.length,
-          stocks: filtered.slice(0, maxRows).map((s) => ({
-            ticker: s.ticker,
-            name: s.name,
-            sector: s.sector || 'Not available',
-            verdict: formatVerdictLabel(s.compliance?.status),
-            debt_to_assets:
-              s.compliance?.debt_to_assets_used !== null &&
-              s.compliance?.debt_to_assets_used !== undefined
-                ? formatRatioPercent(s.compliance.debt_to_assets_used)
-                : 'Insufficient data',
-            debt_limit: `${resolvedMode === 'strict' ? 25 : 33}%`,
-            latest_price: s.latest_price?.close !== undefined ? Number(s.latest_price.close) : null,
+          stocks: filtered.slice(0, maxRows).map(({ stock, screened, normalizedVerdict }) => ({
+            ticker: stock.ticker,
+            name: screened?.name || stock.name,
+            sector: screened?.sector || stock.sector || 'Not available',
+            verdict: normalizedVerdict,
+            screened_on: screened?.screened_on || null,
+            latest_price:
+              stock.latest_price?.close !== undefined ? Number(stock.latest_price.close) : null,
           })),
           data_date: dataDate,
-          checks_used: getChecksUsedList(resolvedMode),
+          checks_used: getChecksUsedList(),
         };
       })
   );
@@ -444,10 +430,10 @@ export function createHalalifyMcpServer(deps: {
   server.registerTool(
     'check_portfolio',
     {
-      title: 'Check Portfolio Compliance Breakdown',
+      title: 'Check Portfolio Shariah Screening Breakdown',
       description:
-        'Check a list of stock tickers and portfolio weights, returning each stock\'s compliance verdict, ' +
-        'check details, and the exact percentage of the portfolio that fails screening. ' +
+        'Check a list of stock tickers and portfolio weights against Halal Terminal\'s FTSE Shariah screening dataset, ' +
+        'returning each stock\'s verdict across all 5 standards and the exact percentage of the portfolio that fails screening. ' +
         'Examples: check_portfolio({ holdings: [{ ticker: "AAPL", weight: 40 }, { ticker: "NVDA", weight: 35 }, { ticker: "JPM", weight: 25 }] }).',
       inputSchema: {
         holdings: z
@@ -460,7 +446,6 @@ export function createHalalifyMcpServer(deps: {
           .min(1)
           .max(50)
           .describe('List of portfolio holdings with tickers and positive weights.'),
-        mode: z.enum(['standard', 'strict']).optional().describe('Screening strictness mode. Default: "standard".'),
       },
       annotations: {
         readOnlyHint: true,
@@ -468,62 +453,61 @@ export function createHalalifyMcpServer(deps: {
         idempotentHint: true,
       },
     },
-    async ({ holdings, mode }) =>
+    async ({ holdings }) =>
       runLogged('check_portfolio', false, async () => {
-        const resolvedMode = mode ?? 'standard';
-        const allStocks = await restClient.listAllStocks(resolvedMode);
+        const [allStocks, snapshot] = await Promise.all([
+          restClient.listAllStocks(),
+          restClient.getPublicScreening(),
+        ]);
         const stockByTicker = new Map(
           allStocks.map((s) => [String(s.ticker || '').trim().toUpperCase(), s])
         );
+        const screeningMap = buildScreeningMap(snapshot);
 
         const totalRawWeight = holdings.reduce((acc, h) => acc + h.weight, 0);
         let compliantWeightPct = 0;
         let failingWeightPct = 0;
         let insufficientWeightPct = 0;
-        const dates: Array<string | null | undefined> = [];
+        const dates: Array<string | null | undefined> = [snapshot?.published_on, snapshot?.as_of];
 
         const results = holdings.map((holding) => {
           const ticker = holding.ticker.trim().toUpperCase();
           const weightPct =
             totalRawWeight > 0 ? Number(((holding.weight / totalRawWeight) * 100).toFixed(2)) : 0;
-          const stock = stockByTicker.get(ticker);
+          const stock = stockByTicker.get(ticker) || null;
+          const screened = screeningMap.get(ticker) || null;
 
-          if (!stock) {
+          if (!stock && !screened) {
             insufficientWeightPct += weightPct;
             return {
               ticker,
               name: 'Not in HalalifyAI universe',
               weight_pct: weightPct,
               verdict: 'Insufficient data',
-              reason: 'Ticker not found in HalalifyAI active 50-stock universe.',
-              checks: formatCheckRows(null, resolvedMode),
+              standards: buildStandardsRows(null),
             };
           }
 
-          dates.push(stock.compliance?.financial_data_date, stock.latest_price?.date);
-          const status = stock.compliance?.status || 'insufficient_data';
-          const verdict = formatVerdictLabel(status);
+          dates.push(screened?.screened_on, stock?.latest_price?.date);
+          const verdict = formatScreeningVerdict(screened?.status);
 
-          if (status === 'compliant') compliantWeightPct += weightPct;
-          else if (status === 'non_compliant') failingWeightPct += weightPct;
+          if (verdict === 'Compliant') compliantWeightPct += weightPct;
+          else if (verdict === 'Non-compliant') failingWeightPct += weightPct;
           else insufficientWeightPct += weightPct;
 
           return {
-            ticker: stock.ticker,
-            name: stock.name,
-            sector: stock.sector || 'Not available',
+            ticker: screened?.ticker || stock?.ticker || ticker,
+            name: screened?.name || stock?.name || ticker,
+            sector: screened?.sector || stock?.sector || 'Not available',
             weight_pct: weightPct,
             verdict,
-            reason:
-              stock.compliance?.verdict_sentence ||
-              stock.compliance?.reason ||
-              'Insufficient data',
-            checks: formatCheckRows(stock.compliance ?? null, resolvedMode),
+            standards: buildStandardsRows(screened),
           };
         });
 
         return {
-          screening_mode: resolvedMode,
+          provider: snapshot?.provider || 'Halal Terminal',
+          active_methodology: snapshot?.methodology || 'FTSE',
           holdings_count: results.length,
           summary: {
             compliant_weight_pct: Number(compliantWeightPct.toFixed(2)),
@@ -532,7 +516,7 @@ export function createHalalifyMcpServer(deps: {
           },
           holdings: results,
           data_date: getLatestDate(dates),
-          checks_used: getChecksUsedList(resolvedMode),
+          checks_used: getChecksUsedList(),
         };
       })
   );
@@ -543,7 +527,7 @@ export function createHalalifyMcpServer(deps: {
     {
       title: 'Get Signed-In User Watchlist',
       description:
-        'Return the stocks on the signed-in user\'s HalalifyAI watchlist with their latest prices and compliance verdicts. ' +
+        'Return the stocks on the signed-in user\'s HalalifyAI watchlist with their latest prices and Halal Terminal FTSE screening verdicts. ' +
         'Requires OAuth sign-in to a HalalifyAI account. Example: get_my_watchlist({}).',
       inputSchema: {},
       annotations: {
@@ -554,19 +538,25 @@ export function createHalalifyMcpServer(deps: {
     },
     async () =>
       runLogged('get_my_watchlist', true, async () => {
-        const watchlist = await restClient.getMyWatchlist(auth.accessToken!);
+        const [watchlist, snapshot] = await Promise.all([
+          restClient.getMyWatchlist(auth.accessToken!),
+          restClient.getPublicScreening().catch(() => null),
+        ]);
         const items = Array.isArray(watchlist?.items) ? watchlist.items : [];
-        const dates: Array<string | null | undefined> = [];
+        const screeningMap = buildScreeningMap(snapshot);
+        const dates: Array<string | null | undefined> = [snapshot?.published_on, snapshot?.as_of];
 
         const stocks = items.map((entry) => {
           const s = entry.stock;
-          dates.push(s?.compliance?.financial_data_date, s?.latest_price?.date);
+          const key = String(s?.ticker || '').trim().toUpperCase();
+          const screened = screeningMap.get(key) || null;
+          dates.push(screened?.screened_on, s?.latest_price?.date);
           return {
             ticker: s?.ticker || 'Unknown',
-            name: s?.name || 'Unknown',
-            sector: s?.sector || 'Not available',
+            name: screened?.name || s?.name || 'Unknown',
+            sector: screened?.sector || s?.sector || 'Not available',
             latest_price: s?.latest_price?.close !== undefined ? Number(s.latest_price.close) : null,
-            verdict: formatVerdictLabel(s?.compliance?.status),
+            verdict: formatScreeningVerdict(screened?.status),
           };
         });
 
@@ -574,7 +564,7 @@ export function createHalalifyMcpServer(deps: {
           count: stocks.length,
           stocks,
           data_date: getLatestDate(dates),
-          checks_used: getChecksUsedList('standard'),
+          checks_used: getChecksUsedList(),
         };
       })
   );
@@ -585,7 +575,7 @@ export function createHalalifyMcpServer(deps: {
     {
       title: 'Get Signed-In User Compliance Alerts',
       description:
-        'Return recent Shariah compliance changes and close-to-the-limit warnings for the signed-in user\'s followed stocks. ' +
+        'Return recent Shariah compliance changes and alerts for the signed-in user\'s followed stocks. ' +
         'Requires OAuth sign-in to a HalalifyAI account. ' +
         'Examples: get_compliance_alerts({}), get_compliance_alerts({ unread_only: true, limit: 10 }).',
       inputSchema: {
@@ -621,7 +611,7 @@ export function createHalalifyMcpServer(deps: {
             detected_at: a.change?.detected_at || a.created_at,
           })),
           data_date: getLatestDate(dates),
-          checks_used: getChecksUsedList('standard'),
+          checks_used: getChecksUsedList(),
         };
       })
   );
