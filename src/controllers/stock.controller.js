@@ -6,10 +6,6 @@ import {
   getStockMarketDataHistoryService,
   getStockFeaturesHistoryService,
 } from '../services/stock.service.js';
-import {
-  getStockComplianceService,
-  getComplianceSummaryService,
-} from '../services/compliance.service.js';
 import { getStockComplianceHistoryService } from '../services/complianceAlert.service.js';
 
 /**
@@ -28,7 +24,7 @@ export const addStock = asyncHandler(async (req, res) => {
 });
 
 /**
- * @desc    Get paginated stocks with latest price & compliance badge from database
+ * @desc    Get paginated stocks with latest price from database
  * @route   GET /api/v1/stocks
  * @access  Public
  */
@@ -38,12 +34,12 @@ export const getStocks = asyncHandler(async (req, res) => {
 });
 
 /**
- * @desc    Get stock detail with latest price, fundamentals & compliance badge from database
+ * @desc    Get stock detail with latest price and fundamentals from database
  * @route   GET /api/v1/stocks/:id
  * @access  Public
  */
 export const getStockById = asyncHandler(async (req, res) => {
-  const stock = await getStockByIdService(req.params.id, req.query.mode);
+  const stock = await getStockByIdService(req.params.id);
   return new ApiResponse(200, { stock }, 'Stock details retrieved successfully').send(res);
 });
 
@@ -68,26 +64,6 @@ export const getStockFeaturesHistory = asyncHandler(async (req, res) => {
 });
 
 /**
- * @desc    Get Shariah compliance details for a specific stock
- * @route   GET /api/v1/stocks/:id/compliance
- * @access  Public
- */
-export const getStockCompliance = asyncHandler(async (req, res) => {
-  const result = await getStockComplianceService(req.params.id, req.query.mode);
-  return new ApiResponse(200, result, 'Stock compliance retrieved successfully').send(res);
-});
-
-/**
- * @desc    Get Shariah compliance summary across all stocks (GROUP BY aggregation)
- * @route   GET /api/v1/compliance/summary
- * @access  Public
- */
-export const getComplianceSummary = asyncHandler(async (req, res) => {
-  const result = await getComplianceSummaryService(req.query.mode);
-  return new ApiResponse(200, result, 'Compliance summary retrieved successfully').send(res);
-});
-
-/**
  * @desc    Get historical compliance snapshots & latest change for a stock timeline
  * @route   GET /api/v1/stocks/:id/compliance/history
  * @access  Public
@@ -107,7 +83,5 @@ export default {
   getStockById,
   getStockMarketDataHistory,
   getStockFeaturesHistory,
-  getStockCompliance,
   getStockComplianceHistory,
-  getComplianceSummary,
 };

@@ -92,47 +92,25 @@ describe('Server-Side Cron Jobs (Stocks Update & Finnhub Features Update)', () =
     assert.ok(status.jobs.stocksUpdate.lastSuccessAt);
   });
 
-  it('runs Finnhub featuresUpdate job and automatically chains Shariah compliance check', async () => {
-    let complianceCalled = false;
-
+  it('runs Finnhub featuresUpdate job cleanly', async () => {
     const result = await runFeaturesUpdateJob({
       refreshFundamentals: async () => ({
-        upsertedCount: 64,
-        totalStocks: 64,
+        upsertedCount: 50,
+        totalStocks: 50,
       }),
-      runComplianceCheck: async () => {
-        complianceCalled = true;
-        return {
-          evaluated: 128,
-          compliant: 70,
-          non_compliant: 54,
-          insufficient_data: 4,
-        };
-      },
-      runComplianceAfterFeatures: true,
     });
 
-    assert.equal(complianceCalled, true);
     assert.equal(result.errors.length, 0);
-    assert.equal(result.fundamentals.upsertedCount, 64);
-    assert.equal(result.compliance.evaluated, 128);
+    assert.equal(result.fundamentals.upsertedCount, 50);
   });
 
-  it('captures Finnhub errors cleanly without crashing and skips compliance if 0 features updated', async () => {
-    let complianceCalled = false;
-
+  it('captures Finnhub errors cleanly without crashing', async () => {
     const result = await runFeaturesUpdateJob({
       refreshFundamentals: async () => {
         throw new Error('Finnhub 429 rate limit');
       },
-      runComplianceCheck: async () => {
-        complianceCalled = true;
-        return { evaluated: 0 };
-      },
-      runComplianceAfterFeatures: true,
     });
 
-    assert.equal(complianceCalled, false);
     assert.equal(result.errors.length, 1);
     assert.match(result.errors[0], /Finnhub 429/);
 

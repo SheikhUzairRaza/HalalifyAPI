@@ -4,7 +4,6 @@ import UserToken from './userToken.model.js';
 import Stock from './stock.model.js';
 import MarketData from './marketData.model.js';
 import Feature from './feature.model.js';
-import ComplianceCheck from './complianceCheck.model.js';
 import ComplianceSnapshot from './complianceSnapshot.model.js';
 import ComplianceChange from './complianceChange.model.js';
 import UserAlertSettings from './userAlertSettings.model.js';
@@ -36,18 +35,6 @@ Stock.hasMany(Feature, {
   onUpdate: 'CASCADE',
 });
 Feature.belongsTo(Stock, {
-  foreignKey: 'stock_id',
-  as: 'stock',
-});
-
-// Stock <-> ComplianceCheck Association (1-to-Many)
-Stock.hasMany(ComplianceCheck, {
-  foreignKey: 'stock_id',
-  as: 'complianceChecks',
-  onDelete: 'CASCADE',
-  onUpdate: 'CASCADE',
-});
-ComplianceCheck.belongsTo(Stock, {
   foreignKey: 'stock_id',
   as: 'stock',
 });
@@ -157,7 +144,6 @@ const db = {
   Stock,
   MarketData,
   Feature,
-  ComplianceCheck,
   ComplianceSnapshot,
   ComplianceChange,
   UserAlertSettings,
@@ -173,7 +159,6 @@ export {
   Stock,
   MarketData,
   Feature,
-  ComplianceCheck,
   ComplianceSnapshot,
   ComplianceChange,
   UserAlertSettings,

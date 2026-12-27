@@ -5,7 +5,6 @@ import {
   getStockById,
   getStockMarketDataHistory,
   getStockFeaturesHistory,
-  getStockCompliance,
   getStockComplianceHistory,
 } from '../controllers/stock.controller.js';
 import { validate } from '../middlewares/validate.middleware.js';
@@ -146,7 +145,7 @@ router.get('/', validate(getStocksQuerySchema, 'query'), getStocks);
  */
 router.get(
   '/:id',
-  validate({ params: stockIdParamSchema, query: complianceModeQuerySchema }),
+  validate({ params: stockIdParamSchema }),
   getStockById
 );
 
@@ -235,43 +234,6 @@ router.get(
   '/:id/features',
   validate({ params: stockIdParamSchema, query: getFeaturesQuerySchema }),
   getStockFeaturesHistory
-);
-
-/**
- * @openapi
- * /api/v1/stocks/{id}/compliance:
- *   get:
- *     summary: Get Shariah compliance check details for a stock
- *     description: Returns is_compliant, sector_pass, debt_pass, reason, debt_to_assets_used, sector_used, and checked_at for the requested strictness mode (default standard). Returns compliance null if never evaluated.
- *     tags:
- *       - Stocks
- *     parameters:
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *           format: uuid
- *         description: Stock UUID
- *       - in: query
- *         name: mode
- *         schema:
- *           type: string
- *           enum: [standard, strict]
- *           default: standard
- *         description: Screening strictness mode (standard or strict)
- *     responses:
- *       200:
- *         description: Stock compliance details retrieved successfully
- *       404:
- *         description: Stock not found
- *       400:
- *         description: Validation error
- */
-router.get(
-  '/:id/compliance',
-  validate({ params: stockIdParamSchema, query: complianceModeQuerySchema }),
-  getStockCompliance
 );
 
 /**

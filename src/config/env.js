@@ -164,12 +164,6 @@ export const env = {
       safeEnv.CRON_STOCKS_SCHEDULE || process.env.CRON_STOCKS_SCHEDULE || '45 16 * * 1-5',
     featuresSchedule:
       safeEnv.CRON_FEATURES_SCHEDULE || process.env.CRON_FEATURES_SCHEDULE || '15 17 * * 1-5',
-    runComplianceAfterFeatures:
-      String(
-        safeEnv.CRON_RUN_COMPLIANCE_AFTER_FEATURES ??
-          process.env.CRON_RUN_COMPLIANCE_AFTER_FEATURES ??
-          'true'
-      ).toLowerCase() !== 'false',
   },
 
   // AWS S3 & CloudFront CDN (Private bucket for user profile photos)

@@ -2,7 +2,6 @@ import { Router } from 'express';
 import {
   refreshStocksMarketData,
   refreshStocksFeatures,
-  runCompliance,
   syncVerifiedStocksMarketData,
   getAdminCronStatus,
 } from '../controllers/admin.controller.js';
@@ -12,7 +11,6 @@ import {
   refreshMarketDataSchema,
   refreshFundamentalsSchema,
   syncVerifiedMarketDataSchema,
-  runComplianceSchema,
 } from '../validations/admin.validation.js';
 
 const router = Router();
@@ -126,47 +124,6 @@ router.post('/stocks/refresh', protect, requireAdmin, validate(refreshMarketData
  *         description: Forbidden - admin role required
  */
 router.post('/features/refresh', protect, requireAdmin, validate(refreshFundamentalsSchema), refreshStocksFeatures);
-
-/**
- * @openapi
- * /api/v1/admin/compliance/run:
- *   post:
- *     summary: Run Shariah compliance screening across all active stocks
- *     description: Evaluates all active stocks against both 'standard' and 'strict' Shariah compliance rules using their latest features row and upserts into compliance_checks.
- *     tags:
- *       - Admin
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: Compliance screening completed successfully
- *         content:
- *           application/json:
- *             schema:
- *               allOf:
- *                 - $ref: '#/components/schemas/ApiResponse'
- *                 - properties:
- *                     data:
- *                       type: object
- *                       properties:
- *                         evaluated:
- *                           type: integer
- *                           example: 72
- *                         compliant:
- *                           type: integer
- *                           example: 32
- *                         non_compliant:
- *                           type: integer
- *                           example: 40
- *                         insufficient_data:
- *                           type: integer
- *                           example: 0
- *       401:
- *         description: Unauthorized - missing or invalid access token
- *       403:
- *         description: Forbidden - admin role required
- */
-router.post('/compliance/run', protect, requireAdmin, validate(runComplianceSchema), runCompliance);
 
 /**
  * @openapi

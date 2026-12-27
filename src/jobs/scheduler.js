@@ -2,7 +2,6 @@ import cron from 'node-cron';
 import { env } from '../config/env.js';
 import { refreshMarketData, syncVerifiedMarketData } from '../services/marketData.service.js';
 import { refreshFundamentals } from '../services/fundamentals.service.js';
-import { runComplianceCheck } from '../services/compliance.service.js';
 
 const createInitialJobState = (name, schedule, timezone) => ({
   name,
@@ -106,9 +105,8 @@ export const runStocksUpdateJob = async (deps = {}) => {
 };
 
 /**
- * Cron Job 2: Finnhub Features / Fundamentals Update (+ Shariah Compliance Re-evaluation)
- * Refreshes P/E, market cap, debt ratio, and debt-to-assets from Finnhub for all active stocks,
- * then runs Shariah compliance checks so verdicts stay aligned with the latest financial data.
+ * Cron Job 2: Finnhub Features / Fundamentals Update
+ * Refreshes P/E, market cap, debt ratio, and debt-to-assets from Finnhub for all active stocks.
  */
 export const runFeaturesUpdateJob = async (deps = {}) => {
   const state = jobStates.featuresUpdate;
@@ -118,11 +116,6 @@ export const runFeaturesUpdateJob = async (deps = {}) => {
   }
 
   const refreshFundamentalsFn = deps.refreshFundamentals || refreshFundamentals;
-  const runComplianceFn = deps.runComplianceCheck || runComplianceCheck;
-  const shouldRunCompliance =
-    deps.runComplianceAfterFeatures !== undefined
-      ? Boolean(deps.runComplianceAfterFeatures)
-      : env.cron.runComplianceAfterFeatures;
 
   state.running = true;
   state.lastRunAt = new Date().toISOString();
@@ -131,7 +124,6 @@ export const runFeaturesUpdateJob = async (deps = {}) => {
 
   const summary = {
     fundamentals: null,
-    compliance: null,
     errors: [],
   };
 
@@ -150,21 +142,6 @@ export const runFeaturesUpdateJob = async (deps = {}) => {
       console.error('[CRON][featuresUpdate] refreshFundamentals failed:', err.message);
     }
 
-    if (shouldRunCompliance && upsertedCount > 0) {
-      try {
-        const compRes = await runComplianceFn();
-        summary.compliance = {
-          evaluated: compRes?.evaluated ?? 0,
-          compliant: compRes?.compliant ?? 0,
-          non_compliant: compRes?.non_compliant ?? 0,
-          insufficient_data: compRes?.insufficient_data ?? 0,
-        };
-      } catch (err) {
-        summary.errors.push(`runComplianceCheck: ${err.message}`);
-        console.error('[CRON][featuresUpdate] runComplianceCheck failed:', err.message);
-      }
-    }
-
     state.runCount += 1;
     state.lastDurationMs = Date.now() - startedAt;
     state.lastResult = summary;
@@ -173,9 +150,7 @@ export const runFeaturesUpdateJob = async (deps = {}) => {
       state.lastSuccessAt = new Date().toISOString();
       state.lastError = null;
       console.log(
-        `[CRON][featuresUpdate] Completed in ${state.lastDurationMs}ms | features=${summary.fundamentals?.upsertedCount}/${summary.fundamentals?.totalStocks}${
-          summary.compliance ? ` | compliance=${summary.compliance.evaluated} evaluated` : ''
-        }`
+        `[CRON][featuresUpdate] Completed in ${state.lastDurationMs}ms | features=${summary.fundamentals?.upsertedCount}/${summary.fundamentals?.totalStocks}`
       );
     } else {
       state.lastError = summary.errors.join(' | ');
@@ -270,7 +245,6 @@ export const getCronJobsStatus = () => ({
   enabled: env.cron.enabled,
   activeTasks: scheduledTasks.length,
   timezone: env.cron.timezone,
-  runComplianceAfterFeatures: env.cron.runComplianceAfterFeatures,
   jobs: {
     stocksUpdate: { ...jobStates.stocksUpdate },
     featuresUpdate: { ...jobStates.featuresUpdate },

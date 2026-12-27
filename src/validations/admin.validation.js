@@ -57,14 +57,8 @@ export const syncVerifiedMarketDataSchema = z
   .optional()
   .default({ sessions: 65, force: false });
 
-/**
- * Validation schema for compliance run (accepts empty body only)
- */
-export const runComplianceSchema = z.object({}).strict().optional().default({});
-
 export default {
   refreshMarketDataSchema,
   refreshFundamentalsSchema,
   syncVerifiedMarketDataSchema,
-  runComplianceSchema,
 };

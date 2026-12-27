@@ -1,8 +1,7 @@
 import { Op } from 'sequelize';
-import { Stock, MarketData, Feature, ComplianceCheck } from '../models/index.js';
+import { Stock, MarketData, Feature } from '../models/index.js';
 import { getAlpacaAsset } from './alpaca.service.js';
 import { getFinnhubSector } from './finnhub.service.js';
-import { formatCompliancePayload } from './compliance.service.js';
 import { ApiError } from '../utils/index.js';
 
 /**
@@ -66,7 +65,6 @@ export const getStocksService = async ({
   search,
   sector,
   exchange,
-  mode = 'standard',
   is_active,
   page = 1,
   limit = 20,
@@ -94,8 +92,6 @@ export const getStocksService = async ({
   const pageNum = parseInt(page, 10) || 1;
   const limitNum = parseInt(limit, 10) || 20;
   const offset = (pageNum - 1) * limitNum;
-  const strictnessMode =
-    String(mode || 'standard').trim().toLowerCase() === 'strict' ? 'strict' : 'standard';
 
   const { count, rows } = await Stock.findAndCountAll({
     where,
@@ -105,10 +101,10 @@ export const getStocksService = async ({
     attributes: ['id', 'ticker', 'name', 'sector', 'exchange', 'logo_url', 'is_active', 'created_at'],
   });
 
-  // Attach latest price, market cap, and full compliance check details for each stock
+  // Attach latest price and market cap for each stock (Shariah verdicts served solely via /api/v1/screening)
   const stocksWithLatestPrice = await Promise.all(
     rows.map(async (stock) => {
-      const [latestPriceRow, latestFeatureRow, complianceRow] = await Promise.all([
+      const [latestPriceRow, latestFeatureRow] = await Promise.all([
         MarketData.findOne({
           where: { stock_id: stock.id },
           order: [['date', 'DESC']],
@@ -118,18 +114,6 @@ export const getStocksService = async ({
           where: { stock_id: stock.id },
           order: [['date', 'DESC']],
           attributes: ['market_cap', 'debt_to_assets', 'date'],
-        }),
-        ComplianceCheck.findOne({
-          where: { stock_id: stock.id, strictness_mode: strictnessMode },
-          attributes: [
-            'is_compliant',
-            'sector_pass',
-            'debt_pass',
-            'reason',
-            'debt_to_assets_used',
-            'sector_used',
-            'checked_at',
-          ],
         }),
       ]);
 
@@ -150,12 +134,6 @@ export const getStocksService = async ({
               date: latestPriceRow.date,
             }
           : null,
-        compliance: formatCompliancePayload(
-          complianceRow,
-          strictnessMode,
-          latestFeatureRow?.date || null,
-          stock
-        ),
       };
     })
   );
@@ -172,14 +150,13 @@ export const getStocksService = async ({
 };
 
 /**
- * 2. GET /api/v1/stocks/:id?mode=standard
+ * 2. GET /api/v1/stocks/:id
  * One response with: ticker, name, sector, exchange,
  * latest_price {close, date} from newest market_data row,
- * fundamentals {debt_ratio, debt_to_assets, pe_ratio, market_cap} from newest features row,
- * compliance {is_compliant, reason} from compliance_checks row for requested mode.
- * Wrong id returns 404. If no price, features, or compliance yet, returns null for that part.
+ * fundamentals {debt_ratio, debt_to_assets, pe_ratio, market_cap} from newest features row.
+ * Shariah screening verdicts are served exclusively from GET /api/v1/screening.
  */
-export const getStockByIdService = async (id, mode = 'standard') => {
+export const getStockByIdService = async (id) => {
   const stock = await Stock.findByPk(id, {
     attributes: ['id', 'ticker', 'name', 'sector', 'exchange', 'logo_url', 'is_active', 'created_at'],
   });
@@ -188,11 +165,7 @@ export const getStockByIdService = async (id, mode = 'standard') => {
     throw new ApiError(404, `Stock not found with ID: ${id}`);
   }
 
-  const strictnessMode =
-    String(mode || 'standard').trim().toLowerCase() === 'strict' ? 'strict' : 'standard';
-
-  // Fetch newest market_data row, newest features row, and compliance check row in parallel
-  const [latestPriceRow, latestFeatureRow, complianceRow] = await Promise.all([
+  const [latestPriceRow, latestFeatureRow] = await Promise.all([
     MarketData.findOne({
       where: { stock_id: stock.id },
       order: [['date', 'DESC']],
@@ -202,18 +175,6 @@ export const getStockByIdService = async (id, mode = 'standard') => {
       where: { stock_id: stock.id },
       order: [['date', 'DESC']],
       attributes: ['date', 'debt_ratio', 'debt_to_assets', 'pe_ratio', 'market_cap'],
-    }),
-    ComplianceCheck.findOne({
-      where: { stock_id: stock.id, strictness_mode: strictnessMode },
-      attributes: [
-        'is_compliant',
-        'sector_pass',
-        'debt_pass',
-        'reason',
-        'debt_to_assets_used',
-        'sector_used',
-        'checked_at',
-      ],
     }),
   ]);
 
@@ -243,11 +204,6 @@ export const getStockByIdService = async (id, mode = 'standard') => {
           market_cap: latestFeatureRow.market_cap,
         }
       : null,
-    compliance: formatCompliancePayload(
-      complianceRow,
-      strictnessMode,
-      latestFeatureRow?.date || null
-    ),
   };
 };
 
