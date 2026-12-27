@@ -71,6 +71,7 @@ export const screeningQuerySchema = z.object({
  *             schema:
  *               $ref: '#/components/schemas/ApiError'
  */
+router.get('/public', validate(screeningQuerySchema, 'query'), getScreeningResults);
 router.get('/', protect, validate(screeningQuerySchema, 'query'), getScreeningResults);
 
 export default router;
