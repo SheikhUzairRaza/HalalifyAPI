@@ -16,7 +16,29 @@ const app = express();
 
 // Built-in Middlewares
 app.disable('x-powered-by');
-app.use(cors());
+const corsOptions = {
+  origin: true,
+  credentials: true,
+  methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+  allowedHeaders: [
+    'Content-Type',
+    'Authorization',
+    'Accept',
+    'X-Requested-With',
+    'X-API-Key',
+    'Mcp-Session-Id',
+  ],
+  exposedHeaders: [
+    'Mcp-Session-Id',
+    'X-RateLimit-Limit',
+    'X-RateLimit-Remaining',
+    'X-RateLimit-Reset',
+  ],
+  optionsSuccessStatus: 204,
+  maxAge: 86400,
+};
+app.use(cors(corsOptions));
+app.options('/{*splat}', cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 // Serve interactive test UI clients
